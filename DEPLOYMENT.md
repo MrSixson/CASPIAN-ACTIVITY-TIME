@@ -58,4 +58,4 @@ The repository can remain private. The deployment workflow is intentionally manu
 ### Run deployment
 Open **Actions → Deploy CASPIAN ACTIVITY TIME → Run workflow**, select the `launch-preparation` branch, and start the workflow. The site is not considered live until the workflow completes successfully and Firebase Hosting reports the deployed site URL.
 
-The workflow deploys Hosting and Functions only. Firestore rules and indexes are deliberately excluded from this automated deployment to avoid changing database access policy without a separate review.
+The workflow deploys Firestore rules, Hosting, and Cloud Functions from `launch-preparation`. Review Firestore rule changes in that branch before starting production deployment. The service account must have permission to deploy Firestore rules as well as Hosting and Functions.
