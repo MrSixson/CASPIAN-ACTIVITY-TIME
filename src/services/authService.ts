@@ -395,22 +395,16 @@ export async function registerStaffAccount(rawInput: {
       throw new Error('این نام کاربری قبلاً در سامانه ثبت شده است. لطفاً نام دیگری انتخاب کنید.');
     }
 
-    // Check invitation code setting if configured
-    try {
-      const settingsSnap = await getDoc(doc(db, 'system_settings', 'config'));
-      if (settingsSnap.exists()) {
-        const cfg = settingsSnap.data();
-        if (
-          cfg.requireInvitationCode &&
-          cfg.defaultInvitationCode &&
-          input.invitationCode !== cfg.defaultInvitationCode
-        ) {
-          throw new Error('کد دعوت مدیریتی معتبر نیست.');
-        }
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes('کد دعوت')) {
-        throw err;
+    // Fail closed if invitation settings cannot be read. Do not silently
+    // bypass a configured invitation requirement during a Firestore outage.
+    const settingsSnap = await getDoc(doc(db, 'system_settings', 'config'));
+    if (settingsSnap.exists()) {
+      const cfg = settingsSnap.data();
+      if (
+        cfg.requireInvitationCode === true &&
+        (!cfg.defaultInvitationCode || input.invitationCode !== cfg.defaultInvitationCode)
+      ) {
+        throw new Error('کد دعوت مدیریتی معتبر نیست.');
       }
     }
 
