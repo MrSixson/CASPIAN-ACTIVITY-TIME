@@ -66,6 +66,11 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain("id.matches('^[a-zA-Z0-9_\\\\-]+$')");
   });
 
+  it('14. Restricts rank-request notifications to approved management recipients', () => {
+    expect(rules).toContain('function isManagementUser(uid)');
+    expect(rules).toContain("isManagementUser(incoming().userId)");
+  });
+
   it('13. Prevents arbitrary signed-in users from creating registration notifications for other accounts', () => {
     const notificationRules = rules.slice(
       rules.indexOf('match /notifications/{notificationId}'),
