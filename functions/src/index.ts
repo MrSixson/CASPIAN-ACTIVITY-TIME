@@ -1,12 +1,15 @@
-import { initializeApp } from 'firebase-admin/app';
+import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { defineSecret, defineString } from 'firebase-functions/params';
 
-initializeApp();
+if (getApps().length === 0) initializeApp();
 
-const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || '(default)';
+const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
 const db = DATABASE_ID === '(default)' ? getFirestore() : getFirestore(DATABASE_ID);
+const resendApiKey = defineSecret('RESEND_API_KEY');
+const smtpFrom = defineString('SMTP_FROM', { default: 'Caspian Activity Time <onboarding@resend.dev>' });
 
 function getTehranDateStr(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -155,9 +158,10 @@ export const emailNotificationOnCreate = onDocumentCreated(
   {
     document: 'notifications/{notificationId}',
     database: DATABASE_ID,
+    secrets: [resendApiKey],
   },
   async (event) => {
-    const apiKey = process.env.RESEND_API_KEY;
+    const apiKey = resendApiKey.value();
     if (!apiKey) return;
 
     const notif = event.data?.data();
@@ -181,7 +185,7 @@ export const emailNotificationOnCreate = onDocumentCreated(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: process.env.SMTP_FROM || 'Caspian Activity Time <onboarding@resend.dev>',
+        from: smtpFrom.value(),
         to: [priv.email],
         subject: `CASPIAN ACTIVITY TIME | ${notif.title || 'اعلان جدید'}`,
         html: `<div dir="rtl" style="font-family:Tahoma,sans-serif;background:#070B12;color:#fff;padding:24px;"><div style="max-width:560px;margin:auto;background:#0B1220;border:1px solid #F4C96B;border-radius:12px;padding:20px;"><h2 style="color:#F4C96B;">${title}</h2><p style="line-height:1.8;">${message}</p></div></div>`,
@@ -189,3 +193,7 @@ export const emailNotificationOnCreate = onDocumentCreated(
     });
   },
 );
+
+
+// Authenticated email API is deployed alongside the scheduled functions.
+export { emailApi } from './email.js';

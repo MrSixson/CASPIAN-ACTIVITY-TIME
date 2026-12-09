@@ -8,11 +8,13 @@ import path from 'node:path';
  */
 describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+  const authService = fs.readFileSync(path.resolve(process.cwd(), 'src/services/authService.ts'), 'utf8');
 
-  it('1. Blocks self-escalation on registration (forces APPROVED + member + 0 mins)', () => {
-    expect(rules).toContain("incoming().status == 'APPROVED'");
+  it('1. Blocks self-escalation on registration (forces PENDING + member + 0 mins)', () => {
+    expect(rules).toContain("incoming().status == 'PENDING'");
     expect(rules).toContain("incoming().rankId == 'member'");
     expect(rules).toContain('incoming().totalApprovedMinutes == 0');
+    expect(authService).toContain("isFounderEmail ? 'APPROVED' : 'PENDING'");
   });
 
   it('2. Blocks staff from tampering with their own rankId or totalApprovedMinutes', () => {
@@ -20,11 +22,13 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain('incoming().totalApprovedMinutes == existing().totalApprovedMinutes');
   });
 
-  it('3. Isolates PII in private subcollection restricted to owner or account_management', () => {
+  it('3. Isolates PII and prevents users from rewriting their private email or invitation code', () => {
     expect(rules).toContain('match /private/{docId}');
     expect(rules).toContain("hasPerm('account_management')");
     expect(rules).toContain('notifyDesktop');
     expect(rules).toContain('notifyEmail');
+    expect(rules).toContain("'notifyEmail', 'updatedAt'");
+    expect(rules).toContain("incoming().diff(existing()).affectedKeys().hasOnly([");
   });
 
   it('4. Blocks shadow/ghost fields via strict hasOnly blueprints', () => {
@@ -62,6 +66,20 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
 
   it('11. Enforces isValidId() path hardening against ID poisoning', () => {
     expect(rules).toContain("id.matches('^[a-zA-Z0-9_\\\\-]+$')");
+  });
+
+  it('14. Restricts rank-request notifications to approved management recipients', () => {
+    expect(rules).toContain('function isManagementUser(uid)');
+    expect(rules).toContain("isManagementUser(incoming().userId)");
+  });
+
+  it('13. Prevents arbitrary signed-in users from creating registration notifications for other accounts', () => {
+    const notificationRules = rules.slice(
+      rules.indexOf('match /notifications/{notificationId}'),
+      rules.indexOf('match /chat_channels/{channelId}'),
+    );
+    expect(notificationRules).not.toContain("incoming().type == 'NEW_ACCOUNT_REGISTRATION'");
+    expect(notificationRules).toContain("isApprovedStaff() && incoming().userId == request.auth.uid");
   });
 
   it('12. Enforces strict server timestamp request.time on create/update', () => {

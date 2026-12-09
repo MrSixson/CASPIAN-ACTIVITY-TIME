@@ -54,6 +54,13 @@ service cloud.firestore {
       return isEmailVerified() && userExists() && userDoc().status == 'APPROVED';
     }
 
+    function isManagementUser(uid) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return exists(userPath) &&
+        get(userPath).data.status == 'APPROVED' &&
+        get(userPath).data.rankId in ['founder', 'owner', 'manager', 'supervisor'];
+    }
+
     function isStaffRanked() {
       return isApprovedStaff() && userDoc().rankId != 'member';
     }
@@ -468,7 +475,7 @@ service cloud.firestore {
             !isOwner(userId)
           )) ||
           (isOwner(userId) &&
-            incoming().status == 'APPROVED' &&
+            incoming().status == 'PENDING' &&
             incoming().rankId == 'member' &&
             incoming().totalApprovedMinutes == 0
           ) ||
@@ -514,6 +521,10 @@ service cloud.firestore {
           isValidUserPrivateInfo(incoming()) &&
           incoming().uid == existing().uid &&
           incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'notifyActivityWarnings', 'notifyMeetings', 'notifyChat',
+            'notifyAnnouncements', 'notifyDesktop', 'notifyEmail', 'updatedAt'
+          ]) &&
           (isOwner(userId) || hasPerm('account_management') || isFounder());
         allow delete: if isValidId(userId) && isValidId(docId) && isFounder();
       }
@@ -714,8 +725,7 @@ service cloud.firestore {
           hasPerm('meeting_management') ||
           hasPerm('announcement_management') ||
           (isApprovedStaff() && incoming().userId == request.auth.uid) ||
-          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET') ||
-          (incoming().type == 'NEW_ACCOUNT_REGISTRATION')
+          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET' && isManagementUser(incoming().userId))
         );
       allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
         incoming().id == existing().id &&

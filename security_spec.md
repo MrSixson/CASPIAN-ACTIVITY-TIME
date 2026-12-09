@@ -1,7 +1,7 @@
 # Caspian Activity Time — Security Specification & Threat Model
 
 ## 1. Data Invariants
-1. **Self-Registration Integrity**: A newly registered user (`users/{uid}`) MUST start with `status == "APPROVED"` and `rankId == "member"` and `totalApprovedMinutes == 0` (unless the user is the verified Founder bootstrap email). Users can never self-assign elevated staff ranks.
+1. **Self-Registration Integrity**: A newly registered non-Founder user (`users/{uid}`) MUST start with `status == "PENDING"`, `rankId == "member"`, and `totalApprovedMinutes == 0` (unless the user is the verified Founder bootstrap email). Users can never self-assign elevated staff ranks.
 2. **PII Isolation**: User email addresses and invitation codes live exclusively in `/users/{uid}/private/info` and are readable ONLY by the owner or users holding `account_management` / Founder status.
 3. **Self-Approval Prevention**: No user (`request.auth.uid`) may review, approve, reject, or founder-verify an `activity_reports/{reportId}` document where `resource.data.userId == request.auth.uid`.
 4. **Verification Hierarchy**: Only users with `founder_verification` and `rankId == "founder"` (`isFounder()`) can approve or reject activity reports (`VERIFIED_BY_FOUNDER`, `APPROVED`, `REJECTED`).
@@ -23,3 +23,4 @@
 10. **Unranked Member Bypass**: User with `rankId == "member"` (or `status == "PENDING"`) attempts to create an `/activity_reports/{id}` or submit an activity report without TeamSpeak image proof.
 11. **ID Poisoning**: User attempts to write `/activity_reports/../../etc/passwd` or a 300-character invalid document ID.
 12. **Timestamp Forgery**: User creates `/activity_reports/{id}` with a backdated client timestamp instead of `request.time`.
+13. **Notification Recipient Abuse**: A signed-in user attempts to create registration or rank-request notifications addressed to arbitrary users; only approved self-notifications or authorised management workflows with management recipients are allowed.

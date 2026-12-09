@@ -190,7 +190,6 @@ export const AccountSettingsView: React.FC = () => {
     try {
       await updateNotificationPreferences({
         uid: firebaseUser.uid,
-        email: firebaseUser.email || privateInfo?.email || '',
         ...prefs,
       });
       if (prefs.notifyDesktop && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {

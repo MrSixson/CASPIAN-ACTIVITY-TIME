@@ -298,7 +298,6 @@ export async function updateOwnProfile(params: {
 
 export async function updateNotificationPreferences(params: {
   uid: string;
-  email: string;
   notifyActivityWarnings: boolean;
   notifyMeetings: boolean;
   notifyChat: boolean;
@@ -311,7 +310,6 @@ export async function updateNotificationPreferences(params: {
       doc(db, 'users', params.uid, 'private', 'info'),
       {
         uid: params.uid,
-        email: params.email,
         notifyActivityWarnings: params.notifyActivityWarnings,
         notifyMeetings: params.notifyMeetings,
         notifyChat: params.notifyChat,
