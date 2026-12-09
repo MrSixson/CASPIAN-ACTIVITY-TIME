@@ -18,6 +18,8 @@ interface AuthContextValue {
   authReady: boolean;
   firebaseUser: FirebaseUser | null;
   staffProfile: StaffUser | null;
+  profileError: string | null;
+  retryProfileProvision: () => Promise<void>;
   privateInfo: UserPrivateInfo | null;
   currentRole: Role | null;
   permissionOverride: UserPermissionOverride | null;
@@ -35,6 +37,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [staffProfile, setStaffProfile] = useState<StaffUser | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [privateInfo, setPrivateInfo] = useState<UserPrivateInfo | null>(null);
   const [currentRole, setCurrentRole] = useState<Role | null>(null);
   const [permissionOverride, setPermissionOverride] = useState<UserPermissionOverride | null>(null);
@@ -43,16 +46,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
+      setStaffProfile(null);
+      setProfileError(null);
       if (user) {
         if (shouldAutoProvision()) {
           try {
             await provisionUserProfileIfMissing(user);
-          } catch {
-            // Handled by snapshot listener / error boundary
+          } catch (error) {
+            setProfileError(error instanceof Error ? error.message : 'ساخت پروفایل کاربر ناموفق بود.');
           }
         }
       } else {
         setStaffProfile(null);
+        setProfileError(null);
         setPrivateInfo(null);
         setCurrentRole(null);
         setPermissionOverride(null);
@@ -70,9 +76,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubUser = onSnapshot(
       doc(db, 'users', uid),
       (snap) => {
-        setStaffProfile(snap.exists() ? (snap.data() as StaffUser) : null);
+        if (snap.exists()) {
+          setStaffProfile(snap.data() as StaffUser);
+          setProfileError(null);
+        } else {
+          setStaffProfile(null);
+          setProfileError('حساب ورود ساخته شده، اما پروفایل سازمانی آن در پایگاه داده وجود ندارد. برای بازیابی، تلاش مجدد را بزنید.');
+        }
       },
-      (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}`),
+      (err) => {
+        setProfileError(err instanceof Error ? err.message : 'دریافت پروفایل از پایگاه داده ناموفق بود.');
+        console.error('Unable to load Caspian user profile:', err);
+      },
     );
 
     const unsubPrivate = onSnapshot(
@@ -160,6 +175,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const hasPermission = (perm: PermissionKey) => isFounder || (isApproved && effectivePermissions.has(perm));
 
+  const retryProfileProvision = async () => {
+    if (!firebaseUser) return;
+    setProfileError(null);
+    try {
+      await provisionUserProfileIfMissing(firebaseUser);
+    } catch (error) {
+      setProfileError(error instanceof Error ? error.message : 'بازیابی پروفایل ناموفق بود.');
+    }
+  };
+
   const refreshUserSession = async () => {
     if (auth.currentUser) {
       await auth.currentUser.reload();
@@ -173,6 +198,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authReady,
         firebaseUser,
         staffProfile,
+        profileError,
+        retryProfileProvision,
         privateInfo,
         currentRole,
         permissionOverride,
