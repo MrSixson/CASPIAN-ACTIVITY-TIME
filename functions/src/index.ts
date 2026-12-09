@@ -5,7 +5,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 
 initializeApp();
 
-const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || '(default)';
+const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
 const db = DATABASE_ID === '(default)' ? getFirestore() : getFirestore(DATABASE_ID);
 
 function getTehranDateStr(now = new Date()): string {
