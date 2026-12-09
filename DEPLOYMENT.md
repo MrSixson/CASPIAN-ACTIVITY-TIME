@@ -41,3 +41,21 @@ In `firestore.rules` and `src/types/caspian.ts`, the initial Founder email (`FOU
 - 5 organizational departments
 - 4 default internal chat channels
 - `system_settings/config` (default 3h/day, 21h/week, `Asia/Tehran` timezone)
+
+
+## 5. Deploy from GitHub Actions (private repository)
+
+The repository can remain private. The deployment workflow is intentionally manual and checks out only the `launch-preparation` branch. It builds and tests the frontend, builds Cloud Functions, then deploys Hosting and Functions to `pragmatic-ratio-909p9`. It does not merge the pull request or deploy Firestore rules.
+
+### One-time GitHub setup
+1. In Google Cloud / Firebase, create or select a service account for project `pragmatic-ratio-909p9` and grant only the permissions needed to deploy Firebase Hosting and Cloud Functions (including the relevant Cloud Build, Artifact Registry, and Service Usage permissions required by your project).
+2. Create a JSON key for that service account. Do not commit it or paste it into chat.
+3. In the GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**.
+4. Set the secret name to `FIREBASE_SERVICE_ACCOUNT_PRAGMATIC_RATIO_909P9` and paste the complete service-account JSON as its value.
+5. In Firebase Functions Secret Manager, configure `RESEND_API_KEY` before expecting email delivery. Configure `SMTP_FROM` only if you have a verified sender address/domain. These are separate from the GitHub service-account secret.
+6. Confirm the Firebase project is on the Blaze plan and that the named Firestore database and required Google sign-in providers/domains are configured as described above.
+
+### Run deployment
+Open **Actions → Deploy CASPIAN ACTIVITY TIME → Run workflow**, select the `launch-preparation` branch, and start the workflow. The site is not considered live until the workflow completes successfully and Firebase Hosting reports the deployed site URL.
+
+The workflow deploys Hosting and Functions only. Firestore rules and indexes are deliberately excluded from this automated deployment to avoid changing database access policy without a separate review.
