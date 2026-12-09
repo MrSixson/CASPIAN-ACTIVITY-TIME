@@ -22,11 +22,13 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain('incoming().totalApprovedMinutes == existing().totalApprovedMinutes');
   });
 
-  it('3. Isolates PII in private subcollection restricted to owner or account_management', () => {
+  it('3. Isolates PII and prevents users from rewriting their private email or invitation code', () => {
     expect(rules).toContain('match /private/{docId}');
     expect(rules).toContain("hasPerm('account_management')");
     expect(rules).toContain('notifyDesktop');
     expect(rules).toContain('notifyEmail');
+    expect(rules).toContain("'notifyEmail', 'updatedAt'");
+    expect(rules).toContain("incoming().diff(existing()).affectedKeys().hasOnly([");
   });
 
   it('4. Blocks shadow/ghost fields via strict hasOnly blueprints', () => {
