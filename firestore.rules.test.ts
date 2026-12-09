@@ -9,8 +9,8 @@ import path from 'node:path';
 describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
 
-  it('1. Blocks self-escalation on registration (forces APPROVED + member + 0 mins)', () => {
-    expect(rules).toContain("incoming().status == 'APPROVED'");
+  it('1. Blocks self-escalation on registration (forces PENDING + member + 0 mins)', () => {
+    expect(rules).toContain("incoming().status == 'PENDING'");
     expect(rules).toContain("incoming().rankId == 'member'");
     expect(rules).toContain('incoming().totalApprovedMinutes == 0');
   });
