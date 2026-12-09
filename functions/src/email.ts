@@ -1,20 +1,17 @@
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { defineSecret } from 'firebase-functions/params';
+import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 
 const DATABASE_ID = 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
 const db = getFirestore(DATABASE_ID);
 const resendApiKey = defineSecret('RESEND_API_KEY');
+const smtpFrom = defineString('SMTP_FROM', { default: 'Caspian Activity Time <onboarding@resend.dev>' });
 const founderEmail = 'aminjodaie314@gmail.com';
 const managementRanks = new Set(['founder', 'owner', 'manager', 'supervisor']);
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-function jsonError(res: import('express').Response, status: number, error: string): void {
-  res.status(status).json({ error });
 }
 
 export const emailApi = onRequest(
@@ -24,21 +21,21 @@ export const emailApi = onRequest(
     const isStatus = req.path.endsWith('/email-status');
     const isSend = req.path.endsWith('/send-email');
     if ((!isStatus && !isSend) || (req.method !== 'GET' && !(isSend && req.method === 'POST'))) {
-      jsonError(res, 404, 'Not found'); return;
+      res.status(404).json({ error: 'Not found' }); return;
     }
 
     try {
       const authorization = req.header('authorization') || '';
       const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
-      if (!token) { jsonError(res, 401, 'Missing Authorization token'); return; }
+      if (!token) { res.status(401).json({ error: 'Missing Authorization token' }); return; }
 
       const caller = await getAuth().verifyIdToken(token, true);
-      if (caller.email_verified !== true) { jsonError(res, 403, 'Verified email required'); return; }
+      if (caller.email_verified !== true) { res.status(403).json({ error: 'Verified email required' }); return; }
       const callerSnap = await db.doc('users/' + caller.uid).get();
       const callerData = callerSnap.data();
       const isFounder = caller.email?.toLowerCase() === founderEmail && callerData?.rankId === 'founder';
       if (!callerSnap.exists || (callerData?.status !== 'APPROVED' && !isFounder)) {
-        jsonError(res, 403, 'Caller account is not approved'); return;
+        res.status(403).json({ error: 'Caller account is not approved' }); return;
       }
       const rankId = String(callerData?.rankId || 'member');
       const isManagement = isFounder || managementRanks.has(rankId);
@@ -65,7 +62,7 @@ export const emailApi = onRequest(
       const category = typeof body?.category === 'string' ? body.category : 'system';
       if (!Array.isArray(recipients) || recipients.length < 1 || recipients.length > 50 ||
           title.length < 1 || title.length > 140 || message.length < 1 || message.length > 600) {
-        jsonError(res, 400, 'Invalid email notification payload'); return;
+        res.status(400).json({ error: 'Invalid email notification payload' }); return;
       }
 
       let sentCount = 0;
@@ -84,7 +81,7 @@ export const emailApi = onRequest(
         const safeTitle = escapeHtml(title);
         const safeMessage = escapeHtml(message).replace(/\n/g, '<br />');
         const safeName = escapeHtml(typeof recipient.name === 'string' ? recipient.name.slice(0, 100) : 'همکار گرامی');
-        const from = process.env.SMTP_FROM || 'Caspian Activity Time <onboarding@resend.dev>';
+        const from = smtpFrom.value();
         const response = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
@@ -101,7 +98,7 @@ export const emailApi = onRequest(
       res.json({ ok: true, configured: true, provider: 'resend', sentCount, skippedCount });
     } catch (error) {
       console.error('Email API request failed', error);
-      jsonError(res, 401, 'Unauthorized request');
+      res.status(401).json({ error: 'Unauthorized request' });
     }
   },
 );
