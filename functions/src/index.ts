@@ -189,3 +189,7 @@ export const emailNotificationOnCreate = onDocumentCreated(
     });
   },
 );
+
+
+// Authenticated email API is deployed alongside the scheduled functions.
+export { emailApi } from './email.js';
