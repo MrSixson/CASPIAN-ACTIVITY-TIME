@@ -20,7 +20,6 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  writeBatch,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
 import { FOUNDER_EMAIL } from '../types/caspian';
@@ -180,10 +179,10 @@ async function executeProvisionUserProfile(
   const initialRank = isFounderEmail ? 'founder' : 'member';
 
   try {
-    const batch = writeBatch(db);
     const now = serverTimestamp();
 
-    batch.set(userRef, {
+    // Create the main profile first. Optional records must never block sign-up.
+    await setDoc(userRef, {
       uid: firebaseUser.uid,
       staffCode: generateStaffCode(firebaseUser.uid),
       firstName,
@@ -201,23 +200,24 @@ async function executeProvisionUserProfile(
       updatedAt: now,
     });
 
-    batch.set(doc(db, 'users', firebaseUser.uid, 'private', 'info'), {
-      uid: firebaseUser.uid,
-      email: (firebaseUser.email || `${firebaseUser.uid}@caspian.local`).slice(0, 160),
-      invitationCode: sanitizeText(overrides?.invitationCode || '', 64),
-      notifyActivityWarnings: true,
-      notifyMeetings: true,
-      notifyChat: true,
-      notifyAnnouncements: true,
-      notifyDesktop: true,
-      notifyEmail: true,
-      updatedAt: now,
-    });
+    try {
+      await setDoc(doc(db, 'users', firebaseUser.uid, 'private', 'info'), {
+        uid: firebaseUser.uid,
+        email: (firebaseUser.email || `${firebaseUser.uid}@caspian.local`).slice(0, 160),
+        invitationCode: sanitizeText(overrides?.invitationCode || '', 64),
+        notifyActivityWarnings: true,
+        notifyMeetings: true,
+        notifyChat: true,
+        notifyAnnouncements: true,
+        notifyDesktop: true,
+        notifyEmail: true,
+        updatedAt: now,
+      });
+    } catch (privateInfoError) {
+      console.warn('Profile created, but optional private settings could not be saved:', privateInfoError);
+    }
 
-    // Profile and private settings are the critical account records.
-    // Audit logging is deliberately decoupled so a logging-rule failure
-    // can never leave a newly authenticated user without a profile.
-    await batch.commit();
+    // Audit logging is also non-critical and handled separately below.
 
     try {
       const auditId = buildSafeId('aud');
