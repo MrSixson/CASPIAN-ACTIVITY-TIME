@@ -521,6 +521,10 @@ service cloud.firestore {
           isValidUserPrivateInfo(incoming()) &&
           incoming().uid == existing().uid &&
           incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'notifyActivityWarnings', 'notifyMeetings', 'notifyChat',
+            'notifyAnnouncements', 'notifyDesktop', 'notifyEmail', 'updatedAt'
+          ]) &&
           (isOwner(userId) || hasPerm('account_management') || isFounder());
         allow delete: if isValidId(userId) && isValidId(docId) && isFounder();
       }
