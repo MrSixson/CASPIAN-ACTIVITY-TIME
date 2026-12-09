@@ -12,20 +12,27 @@ const resendApiKey = defineSecret('RESEND_API_KEY');
 const smtpFrom = defineString('SMTP_FROM', { default: 'Caspian Activity Time <onboarding@resend.dev>' });
 const founderEmail = 'aminjodaie314@gmail.com';
 const managementRanks = new Set(['founder', 'owner', 'manager', 'supervisor']);
-const emailRateLimits = new Map<string, { count: number; resetAt: number }>();
-
-function consumeEmailRateLimit(uid: string, requested: number): boolean {
+async function consumeEmailRateLimit(uid: string, requested: number): Promise<boolean> {
   const now = Date.now();
   const windowMs = 10 * 60 * 1000;
   const limit = 100;
-  const current = emailRateLimits.get(uid);
-  if (!current || now >= current.resetAt) {
-    emailRateLimits.set(uid, { count: requested, resetAt: now + windowMs });
-    return requested <= limit;
-  }
-  if (current.count + requested > limit) return false;
-  current.count += requested;
-  return true;
+  const ref = db.doc('email_rate_limits/' + uid);
+
+  return db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    const current = snapshot.data();
+    const resetAt = typeof current?.resetAt === 'number' ? current.resetAt : 0;
+    const count = typeof current?.count === 'number' ? current.count : 0;
+
+    if (!snapshot.exists || now >= resetAt) {
+      transaction.set(ref, { count: requested, resetAt: now + windowMs });
+      return requested <= limit;
+    }
+    if (count + requested > limit) return false;
+
+    transaction.update(ref, { count: count + requested });
+    return true;
+  });
 }
 
 function escapeHtml(value: string): string {
@@ -51,7 +58,13 @@ export const emailApi = onRequest(
       const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
       if (!token) { res.status(401).json({ error: 'Missing Authorization token' }); return; }
 
-      const caller = await getAuth().verifyIdToken(token, true);
+      let caller;
+      try {
+        caller = await getAuth().verifyIdToken(token, true);
+      } catch {
+        res.status(401).json({ error: 'Invalid or expired Authorization token' });
+        return;
+      }
       if (caller.email_verified !== true) { res.status(403).json({ error: 'Verified email required' }); return; }
       const callerSnap = await db.doc('users/' + caller.uid).get();
       const callerData = callerSnap.data();
@@ -86,7 +99,7 @@ export const emailApi = onRequest(
           title.length < 1 || title.length > 140 || message.length < 1 || message.length > 600) {
         res.status(400).json({ error: 'Invalid email notification payload' }); return;
       }
-      if (!consumeEmailRateLimit(caller.uid, recipients.length)) {
+      if (!(await consumeEmailRateLimit(caller.uid, recipients.length))) {
         res.status(429).json({ error: 'Email rate limit exceeded. Try again later.' }); return;
       }
 
@@ -105,7 +118,7 @@ export const emailApi = onRequest(
         }
         const safeTitle = escapeHtml(title);
         const safeMessage = escapeHtml(message).replace(/\n/g, '<br />');
-        const safeName = escapeHtml(typeof recipient.name === 'string' ? recipient.name.slice(0, 100) : 'همکار گرامی');
+        const safeName = escapeHtml(typeof recipient?.name === 'string' ? recipient.name.slice(0, 100) : 'همکار گرامی');
         const from = smtpFrom.value();
         const response = await fetch('https://api.resend.com/emails', {
           method: 'POST',
@@ -123,7 +136,7 @@ export const emailApi = onRequest(
       res.json({ ok: true, configured: true, provider: 'resend', sentCount, skippedCount });
     } catch (error) {
       console.error('Email API request failed', error);
-      res.status(401).json({ error: 'Unauthorized request' });
+      res.status(500).json({ error: 'Internal server error' });
     }
   },
 );
