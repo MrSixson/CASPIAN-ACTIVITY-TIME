@@ -1,7 +1,10 @@
+import { getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
+
+if (getApps().length === 0) initializeApp();
 
 const DATABASE_ID = 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
 const db = getFirestore(DATABASE_ID);
@@ -9,6 +12,21 @@ const resendApiKey = defineSecret('RESEND_API_KEY');
 const smtpFrom = defineString('SMTP_FROM', { default: 'Caspian Activity Time <onboarding@resend.dev>' });
 const founderEmail = 'aminjodaie314@gmail.com';
 const managementRanks = new Set(['founder', 'owner', 'manager', 'supervisor']);
+const emailRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function consumeEmailRateLimit(uid: string, requested: number): boolean {
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+  const limit = 100;
+  const current = emailRateLimits.get(uid);
+  if (!current || now >= current.resetAt) {
+    emailRateLimits.set(uid, { count: requested, resetAt: now + windowMs });
+    return requested <= limit;
+  }
+  if (current.count + requested > limit) return false;
+  current.count += requested;
+  return true;
+}
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -50,7 +68,7 @@ export const emailApi = onRequest(
         return;
       }
 
-      const body = req.body as {
+      const body = (req.body ?? {}) as {
         recipients?: Array<{ uid?: string; name?: string }>;
         title?: string;
         message?: string;
@@ -63,6 +81,9 @@ export const emailApi = onRequest(
       if (!Array.isArray(recipients) || recipients.length < 1 || recipients.length > 50 ||
           title.length < 1 || title.length > 140 || message.length < 1 || message.length > 600) {
         res.status(400).json({ error: 'Invalid email notification payload' }); return;
+      }
+      if (!consumeEmailRateLimit(caller.uid, recipients.length)) {
+        res.status(429).json({ error: 'Email rate limit exceeded. Try again later.' }); return;
       }
 
       let sentCount = 0;
