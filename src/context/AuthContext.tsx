@@ -44,17 +44,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [systemSettings, setSystemSettings] = useState<SystemSettings | null>(null);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
+    const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setStaffProfile(null);
       setProfileError(null);
+
+      // Authentication is ready as soon as Firebase resolves the session.
+      // Never block the whole application on a Firestore provisioning request.
+      setAuthReady(true);
+
       if (user) {
         if (shouldAutoProvision()) {
-          try {
-            await provisionUserProfileIfMissing(user);
-          } catch (error) {
+          void provisionUserProfileIfMissing(user).catch((error) => {
             setProfileError(error instanceof Error ? error.message : 'ساخت پروفایل کاربر ناموفق بود.');
-          }
+          });
         }
       } else {
         setStaffProfile(null);
@@ -63,7 +66,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setCurrentRole(null);
         setPermissionOverride(null);
       }
-      setAuthReady(true);
     });
     return unsub;
   }, []);
