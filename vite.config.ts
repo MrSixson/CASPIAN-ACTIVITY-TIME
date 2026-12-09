@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // GitHub Pages serves this project from a repository subpath.
+    // Firebase Hosting and local development continue to use the domain root.
+    base: process.env.GITHUB_PAGES === 'true' ? '/CASPIAN-ACTIVITY-TIME/' : '/',
     plugins: [
       react(),
       tailwindcss(),
