@@ -714,8 +714,7 @@ service cloud.firestore {
           hasPerm('meeting_management') ||
           hasPerm('announcement_management') ||
           (isApprovedStaff() && incoming().userId == request.auth.uid) ||
-          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET') ||
-          (incoming().type == 'NEW_ACCOUNT_REGISTRATION')
+          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET')
         );
       allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
         incoming().id == existing().id &&
