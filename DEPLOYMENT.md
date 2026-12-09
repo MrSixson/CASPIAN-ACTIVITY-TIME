@@ -4,6 +4,7 @@
 - Node.js 20+
 - Firebase CLI (`npm install -g firebase-tools`)
 - A Firebase project on the Blaze plan (required for scheduled Cloud Functions v2 and the HTTP email function).
+- The frontend Firebase configuration currently targets project `pragmatic-ratio-909p9`; confirm this is the intended production project before deployment.
 
 ## 2. Firebase Console Configuration Checklist
 1. **Authentication → Sign-in method**:
@@ -30,7 +31,7 @@ npm run build
 cd functions && npm install && npm run build && cd ..
 
 # 3. Deploy the named Firestore database rules/indexes, HTTP email API, scheduled functions, and hosting
-firebase deploy --only firestore,functions,hosting
+firebase deploy --project pragmatic-ratio-909p9 --only firestore,functions,hosting
 ```
 
 ## 4. Bootstrapping the Founder Account
