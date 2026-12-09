@@ -38,8 +38,12 @@ export const emailApi = onRequest(
     if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
     const isStatus = req.path.endsWith('/email-status');
     const isSend = req.path.endsWith('/send-email');
-    if ((!isStatus && !isSend) || (req.method !== 'GET' && !(isSend && req.method === 'POST'))) {
+    if (!isStatus && !isSend) {
       res.status(404).json({ error: 'Not found' }); return;
+    }
+    if ((isStatus && req.method !== 'GET') || (isSend && req.method !== 'POST')) {
+      res.set('Allow', isStatus ? 'GET, OPTIONS' : 'POST, OPTIONS');
+      res.status(405).json({ error: 'Method not allowed' }); return;
     }
 
     try {
