@@ -1,0 +1,893 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Core Primitives & Identity Helpers
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function userExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isFounder() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'aminjodaie314@gmail.com' ||
+        (userExists() && userDoc().rankId == 'founder' && userDoc().status == 'APPROVED')
+      );
+    }
+
+    function isApprovedStaff() {
+      return isEmailVerified() && userExists() && userDoc().status == 'APPROVED';
+    }
+
+    function isStaffRanked() {
+      return isApprovedStaff() && userDoc().rankId != 'member';
+    }
+
+    function hasOverrideDoc() {
+      return exists(/databases/$(database)/documents/user_permissions/$(request.auth.uid));
+    }
+
+    function overrideDoc() {
+      return get(/databases/$(database)/documents/user_permissions/$(request.auth.uid)).data;
+    }
+
+    function notRevokedInOverride(perm) {
+      return !hasOverrideDoc() || !(perm in overrideDoc().revokedPermissions);
+    }
+
+    function hasUserOverridePerm(perm) {
+      return hasOverrideDoc() && (perm in overrideDoc().grantedPermissions) && !(perm in overrideDoc().revokedPermissions);
+    }
+
+    function hasRolePerm(perm) {
+      return exists(/databases/$(database)/documents/roles/$(userDoc().rankId)) &&
+        (perm in get(/databases/$(database)/documents/roles/$(userDoc().rankId)).data.permissions) &&
+        notRevokedInOverride(perm);
+    }
+
+    function hasPerm(perm) {
+      return isFounder() || (isApprovedStaff() && (hasUserOverridePerm(perm) || hasRolePerm(perm)));
+    }
+
+    function canAccessChannel(channelId) {
+      let ch = get(/databases/$(database)/documents/chat_channels/$(channelId)).data;
+      return ch.channelType == 'PUBLIC_STAFF' ||
+        userDoc().rankId in ch.allowedRankIds ||
+        request.auth.uid in ch.participantIds ||
+        (ch.channelType == 'DEPARTMENT' && ch.allowedDepartmentId == userDoc().departmentId);
+    }
+
+    function canAccessDocument(documentId) {
+      let d = get(/databases/$(database)/documents/documents/$(documentId)).data;
+      return d.allowedRankIds.size() == 0 || userDoc().rankId in d.allowedRankIds;
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints
+    // =========================================================================
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'staffCode', 'firstName', 'lastName', 'username', 'rankId', 'status', 'totalApprovedMinutes', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'staffCode', 'firstName', 'lastName', 'username', 'photoURL', 'teamspeakUsername', 'discordUsername', 'rankId', 'departmentId', 'status', 'totalApprovedMinutes', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.staffCode is string && data.staffCode.size() >= 3 && data.staffCode.size() <= 32 &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 64 &&
+        data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 64 &&
+        data.username is string && data.username.size() >= 3 && data.username.size() <= 40 && data.username.matches('^[a-zA-Z0-9_\\.\\-]+$') &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512)) &&
+        (!('teamspeakUsername' in data) || (data.teamspeakUsername is string && data.teamspeakUsername.size() <= 64)) &&
+        (!('discordUsername' in data) || (data.discordUsername is string && data.discordUsername.size() <= 64)) &&
+        isValidId(data.rankId) &&
+        (!('departmentId' in data) || (data.departmentId is string && data.departmentId.size() <= 64)) &&
+        data.status in ['PENDING', 'APPROVED', 'SUSPENDED', 'REJECTED'] &&
+        data.totalApprovedMinutes is number && data.totalApprovedMinutes >= 0 && data.totalApprovedMinutes <= 1000000 &&
+        (!('lastLoginAt' in data) || data.lastLoginAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'invitationCode', 'notifyActivityWarnings', 'notifyMeetings', 'notifyChat', 'notifyAnnouncements', 'notifyDesktop', 'notifyEmail', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('invitationCode' in data) || (data.invitationCode is string && data.invitationCode.size() <= 64)) &&
+        (!('notifyActivityWarnings' in data) || data.notifyActivityWarnings is bool) &&
+        (!('notifyMeetings' in data) || data.notifyMeetings is bool) &&
+        (!('notifyChat' in data) || data.notifyChat is bool) &&
+        (!('notifyAnnouncements' in data) || data.notifyAnnouncements is bool) &&
+        (!('notifyDesktop' in data) || data.notifyDesktop is bool) &&
+        (!('notifyEmail' in data) || data.notifyEmail is bool) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameReservation(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRole(data) {
+      return data.keys().hasAll(['id', 'name', 'nameFa', 'priority', 'isSystem', 'permissions', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'nameFa', 'priority', 'isSystem', 'color', 'permissions', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 64 &&
+        data.nameFa is string && data.nameFa.size() >= 1 && data.nameFa.size() <= 64 &&
+        data.priority is number && data.priority >= 1 && data.priority <= 100 &&
+        data.isSystem is bool &&
+        (!('color' in data) || (data.color is string && data.color.size() <= 24)) &&
+        data.permissions is list && data.permissions.size() <= 30 &&
+        (data.permissions.size() == 0 || data.permissions[0] is string) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPermission(data) {
+      return data.keys().hasAll(['id', 'category', 'labelFa']) &&
+        data.keys().hasOnly(['id', 'category', 'labelFa', 'descriptionFa']) &&
+        isValidId(data.id) &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+        data.labelFa is string && data.labelFa.size() >= 1 && data.labelFa.size() <= 120 &&
+        (!('descriptionFa' in data) || (data.descriptionFa is string && data.descriptionFa.size() <= 240));
+    }
+
+    function isValidUserPermissionOverride(data) {
+      return data.keys().hasAll(['userId', 'grantedPermissions', 'revokedPermissions', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'grantedPermissions', 'revokedPermissions', 'customGroupName', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.userId) &&
+        data.grantedPermissions is list && data.grantedPermissions.size() <= 30 &&
+        (data.grantedPermissions.size() == 0 || data.grantedPermissions[0] is string) &&
+        data.revokedPermissions is list && data.revokedPermissions.size() <= 30 &&
+        (data.revokedPermissions.size() == 0 || data.revokedPermissions[0] is string) &&
+        (!('customGroupName' in data) || (data.customGroupName is string && data.customGroupName.size() <= 64)) &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['id', 'name', 'nameFa', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'nameFa', 'description', 'leadUserId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 64 &&
+        data.nameFa is string && data.nameFa.size() >= 1 && data.nameFa.size() <= 64 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        (!('leadUserId' in data) || (data.leadUserId is string && data.leadUserId.size() <= 128)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityReport(data) {
+      return data.keys().hasAll(['id', 'reportCode', 'userId', 'userName', 'dateGregorian', 'startTime', 'endTime', 'startMinutes', 'endMinutes', 'durationMinutes', 'category', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'reportCode', 'userId', 'userName', 'departmentId', 'dateGregorian', 'dateJalali', 'startTime', 'endTime', 'startMinutes', 'endMinutes', 'durationMinutes', 'category', 'description', 'evidence', 'hasTeamSpeakProof', 'proofFileName', 'status', 'reviewerId', 'reviewerName', 'reviewComment', 'reviewedAt', 'founderVerifierId', 'founderVerifierName', 'founderComment', 'founderVerifiedAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.reportCode is string && data.reportCode.size() >= 4 && data.reportCode.size() <= 32 &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        (!('departmentId' in data) || (data.departmentId is string && data.departmentId.size() <= 64)) &&
+        data.dateGregorian is string && data.dateGregorian.size() == 10 && data.dateGregorian.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('dateJalali' in data) || (data.dateJalali is string && data.dateJalali.size() <= 16)) &&
+        data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^\\d{2}:\\d{2}$') &&
+        data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^\\d{2}:\\d{2}$') &&
+        data.startMinutes is number && data.startMinutes >= 0 && data.startMinutes < 1440 &&
+        data.endMinutes is number && data.endMinutes > data.startMinutes && data.endMinutes <= 1440 &&
+        data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 1440 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 64 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 1500 &&
+        (!('evidence' in data) || (data.evidence is string && data.evidence.size() <= 600)) &&
+        (!('hasTeamSpeakProof' in data) || data.hasTeamSpeakProof is bool) &&
+        (!('proofFileName' in data) || (data.proofFileName is string && data.proofFileName.size() <= 180)) &&
+        data.status in ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'VERIFIED_BY_FOUNDER'] &&
+        (!('reviewerId' in data) || (data.reviewerId is string && data.reviewerId.size() <= 128)) &&
+        (!('reviewerName' in data) || (data.reviewerName is string && data.reviewerName.size() <= 100)) &&
+        (!('reviewComment' in data) || (data.reviewComment is string && data.reviewComment.size() <= 500)) &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp) &&
+        (!('founderVerifierId' in data) || (data.founderVerifierId is string && data.founderVerifierId.size() <= 128)) &&
+        (!('founderVerifierName' in data) || (data.founderVerifierName is string && data.founderVerifierName.size() <= 100)) &&
+        (!('founderComment' in data) || (data.founderComment is string && data.founderComment.size() <= 500)) &&
+        (!('founderVerifiedAt' in data) || data.founderVerifiedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityProof(data) {
+      return data.keys().hasAll(['reportId', 'userId', 'fileName', 'mimeType', 'imageDataUrl', 'createdAt']) &&
+        data.keys().hasOnly(['reportId', 'userId', 'fileName', 'mimeType', 'imageDataUrl', 'createdAt']) &&
+        isValidId(data.reportId) &&
+        isValidId(data.userId) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 &&
+        data.imageDataUrl is string && data.imageDataUrl.size() >= 30 && data.imageDataUrl.size() <= 600000 &&
+        data.imageDataUrl.matches('^data:image/.*') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll(['id', 'ticketCode', 'userId', 'userName', 'userRankId', 'type', 'title', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ticketCode', 'userId', 'userName', 'userRankId', 'type', 'title', 'requestedRankId', 'teamspeakUsername', 'discordUsername', 'inGameName', 'description', 'status', 'assignedToId', 'assignedToName', 'resolutionNote', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.ticketCode is string && data.ticketCode.size() >= 4 && data.ticketCode.size() <= 32 &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        isValidId(data.userRankId) &&
+        data.type in ['RANK_REQUEST', 'SUPPORT', 'ACTIVITY_ISSUE', 'OTHER'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        (!('requestedRankId' in data) || (data.requestedRankId is string && data.requestedRankId.size() <= 64)) &&
+        (!('teamspeakUsername' in data) || (data.teamspeakUsername is string && data.teamspeakUsername.size() <= 64)) &&
+        (!('discordUsername' in data) || (data.discordUsername is string && data.discordUsername.size() <= 64)) &&
+        (!('inGameName' in data) || (data.inGameName is string && data.inGameName.size() <= 64)) &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+        data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'] &&
+        (!('assignedToId' in data) || (data.assignedToId is string && data.assignedToId.size() <= 128)) &&
+        (!('assignedToName' in data) || (data.assignedToName is string && data.assignedToName.size() <= 100)) &&
+        (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTicketMessage(data) {
+      return data.keys().hasAll(['id', 'ticketId', 'senderId', 'senderName', 'isStaffReply', 'content', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ticketId', 'senderId', 'senderName', 'senderRankName', 'isStaffReply', 'content', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ticketId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        (!('senderRankName' in data) || (data.senderRankName is string && data.senderRankName.size() <= 64)) &&
+        data.isStaffReply is bool &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 2000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidActivityVerification(data) {
+      return data.keys().hasAll(['id', 'reportId', 'reportOwnerId', 'actorId', 'actorName', 'action', 'timestamp']) &&
+        data.keys().hasOnly(['id', 'reportId', 'reportOwnerId', 'actorId', 'actorName', 'action', 'comment', 'timestamp']) &&
+        isValidId(data.id) &&
+        isValidId(data.reportId) &&
+        isValidId(data.reportOwnerId) &&
+        isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+        data.action in ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'VERIFIED_BY_FOUNDER'] &&
+        (!('comment' in data) || (data.comment is string && data.comment.size() <= 500)) &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'type', 'title', 'message', 'category', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'type', 'title', 'message', 'category', 'isRead', 'dedupeKey', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.type is string && data.type.size() >= 1 && data.type.size() <= 48 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 600 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 48 &&
+        data.isRead is bool &&
+        (!('dedupeKey' in data) || (data.dedupeKey is string && data.dedupeKey.size() <= 128)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidChatChannel(data) {
+      return data.keys().hasAll(['id', 'name', 'nameFa', 'channelType', 'allowedRankIds', 'participantIds', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'nameFa', 'description', 'channelType', 'allowedRankIds', 'allowedDepartmentId', 'participantIds', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.nameFa is string && data.nameFa.size() >= 1 && data.nameFa.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 240)) &&
+        data.channelType in ['PUBLIC_STAFF', 'MANAGEMENT', 'ADMINISTRATION', 'MEDIA', 'DEPARTMENT', 'DIRECT'] &&
+        data.allowedRankIds is list && data.allowedRankIds.size() <= 20 &&
+        (data.allowedRankIds.size() == 0 || data.allowedRankIds[0] is string) &&
+        (!('allowedDepartmentId' in data) || (data.allowedDepartmentId is string && data.allowedDepartmentId.size() <= 64)) &&
+        data.participantIds is list && data.participantIds.size() <= 50 &&
+        (data.participantIds.size() == 0 || data.participantIds[0] is string) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['id', 'channelId', 'senderId', 'senderName', 'content', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'channelId', 'senderId', 'senderName', 'senderRankName', 'senderPhotoURL', 'content', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.channelId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        (!('senderRankName' in data) || (data.senderRankName is string && data.senderRankName.size() <= 64)) &&
+        (!('senderPhotoURL' in data) || (data.senderPhotoURL is string && data.senderPhotoURL.size() <= 512)) &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 2000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMeeting(data) {
+      return data.keys().hasAll(['id', 'title', 'dateGregorian', 'timeTehran', 'durationMinutes', 'platform', 'status', 'participantIds', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'description', 'dateGregorian', 'dateJalali', 'timeTehran', 'durationMinutes', 'platform', 'meetingLink', 'status', 'participantIds', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.dateGregorian is string && data.dateGregorian.size() == 10 && data.dateGregorian.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('dateJalali' in data) || (data.dateJalali is string && data.dateJalali.size() <= 16)) &&
+        data.timeTehran is string && data.timeTehran.size() == 5 && data.timeTehran.matches('^\\d{2}:\\d{2}$') &&
+        data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 64 &&
+        (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300)) &&
+        data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
+        data.participantIds is list && data.participantIds.size() <= 100 &&
+        (data.participantIds.size() == 0 || data.participantIds[0] is string) &&
+        isValidId(data.createdBy) &&
+        (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 100)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMeetingParticipant(data) {
+      return data.keys().hasAll(['id', 'meetingId', 'userId', 'userName', 'rsvpStatus', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'meetingId', 'userId', 'userName', 'rsvpStatus', 'note', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.meetingId) &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        data.rsvpStatus in ['PENDING', 'CONFIRMED', 'DECLINED'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 240)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOfficialDocument(data) {
+      return data.keys().hasAll(['id', 'title', 'docType', 'fileName', 'fileSizeBytes', 'mimeType', 'allowedRankIds', 'uploadedBy', 'uploadedByName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'description', 'docType', 'fileName', 'fileSizeBytes', 'mimeType', 'storageUrl', 'associatedMeetingId', 'allowedRankIds', 'uploadedBy', 'uploadedByName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 800)) &&
+        data.docType in ['MEETING_SUMMARY', 'MANAGEMENT_DECISION', 'OFFICIAL_INSTRUCTION', 'STAFF_DOCUMENT', 'INTERNAL_REPORT'] &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.fileSizeBytes is number && data.fileSizeBytes > 0 && data.fileSizeBytes <= 10485760 &&
+        data.mimeType == 'application/pdf' &&
+        (!('storageUrl' in data) || (data.storageUrl is string && data.storageUrl.size() <= 1000)) &&
+        (!('associatedMeetingId' in data) || (data.associatedMeetingId is string && data.associatedMeetingId.size() <= 128)) &&
+        data.allowedRankIds is list && data.allowedRankIds.size() <= 20 &&
+        (data.allowedRankIds.size() == 0 || data.allowedRankIds[0] is string) &&
+        isValidId(data.uploadedBy) &&
+        data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDocumentBlob(data) {
+      return data.keys().hasAll(['documentId', 'base64Data', 'uploadedBy', 'createdAt']) &&
+        data.keys().hasOnly(['documentId', 'base64Data', 'uploadedBy', 'createdAt']) &&
+        isValidId(data.documentId) &&
+        data.base64Data is string && data.base64Data.size() >= 10 && data.base64Data.size() <= 900000 &&
+        isValidId(data.uploadedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['id', 'title', 'description', 'authorId', 'authorName', 'priority', 'targetAudience', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'description', 'authorId', 'authorName', 'priority', 'targetAudience', 'targetDepartmentId', 'attachmentName', 'attachmentUrl', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.description is string && data.description.size() >= 5 && data.description.size() <= 3000 &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+        data.priority in ['NORMAL', 'IMPORTANT', 'URGENT'] &&
+        data.targetAudience in ['ALL_STAFF', 'MANAGEMENT', 'DEPARTMENT'] &&
+        (!('targetDepartmentId' in data) || (data.targetDepartmentId is string && data.targetDepartmentId.size() <= 64)) &&
+        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 180)) &&
+        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 512)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUserId', 'actorName', 'action', 'targetType', 'targetId', 'details', 'timestamp']) &&
+        data.keys().hasOnly(['id', 'actorUserId', 'actorName', 'action', 'targetType', 'targetId', 'details', 'timestamp']) &&
+        isValidId(data.id) &&
+        isValidId(data.actorUserId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 64 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.details is string && data.details.size() <= 600 &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidSystemSetting(data) {
+      return data.keys().hasAll(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'defaultInvitationCode', 'autoReminderMinutes', 'updatedBy', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.dailyRequiredMinutes is number && data.dailyRequiredMinutes >= 30 && data.dailyRequiredMinutes <= 720 &&
+        data.weeklyRequiredMinutes is number && data.weeklyRequiredMinutes >= 60 && data.weeklyRequiredMinutes <= 5040 &&
+        data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64 &&
+        data.requireInvitationCode is bool &&
+        (!('defaultInvitationCode' in data) || (data.defaultInvitationCode is string && data.defaultInvitationCode.size() <= 64)) &&
+        (!('autoReminderMinutes' in data) || (data.autoReminderMinutes is number && data.autoReminderMinutes >= 5 && data.autoReminderMinutes <= 240)) &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    match /usernames/{username} {
+      allow get: if isValidId(username) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(username) && isSignedIn() &&
+        isValidUsernameReservation(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(username) && (isFounder() || (isSignedIn() && existing().uid == request.auth.uid));
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (
+        isOwner(userId) || isApprovedStaff() || isFounder()
+      );
+      allow list: if isSignedIn() && (
+        existing().uid == request.auth.uid || isApprovedStaff() || isFounder()
+      );
+
+      allow create: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (isFounder() && (
+            (isOwner(userId) && request.auth.token.email == 'aminjodaie314@gmail.com' && incoming().rankId == 'founder' && incoming().status == 'APPROVED') ||
+            !isOwner(userId)
+          )) ||
+          (isOwner(userId) &&
+            incoming().status == 'APPROVED' &&
+            incoming().rankId == 'member' &&
+            incoming().totalApprovedMinutes == 0
+          ) ||
+          ((hasPerm('account_management') || hasPerm('staff_management')) && incoming().rankId != 'founder')
+        );
+
+      allow update: if isValidId(userId) && isSignedIn() && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().staffCode == existing().staffCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isFounder() ||
+          (isOwner(userId) &&
+            incoming().rankId == existing().rankId &&
+            incoming().status == existing().status &&
+            incoming().departmentId == existing().departmentId &&
+            incoming().totalApprovedMinutes == existing().totalApprovedMinutes &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['firstName', 'lastName', 'photoURL', 'teamspeakUsername', 'discordUsername', 'lastLoginAt', 'updatedAt'])
+          ) ||
+          ((hasPerm('account_management') || hasPerm('staff_management')) &&
+            incoming().rankId != 'founder' &&
+            existing().rankId != 'founder' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['firstName', 'lastName', 'photoURL', 'teamspeakUsername', 'discordUsername', 'rankId', 'departmentId', 'status', 'updatedAt'])
+          ) ||
+          (isFounder() && hasPerm('founder_verification') &&
+            !isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalApprovedMinutes', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(userId) && (isFounder() || (hasPerm('account_management') && existing().rankId != 'founder' && !isOwner(userId)));
+
+      match /private/{docId} {
+        allow get, list: if isValidId(userId) && isValidId(docId) && isSignedIn() && (
+          isOwner(userId) || hasPerm('account_management') || isFounder()
+        );
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'info' && isSignedIn() &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || hasPerm('account_management') || isFounder());
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'info' && isSignedIn() &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || hasPerm('account_management') || isFounder());
+        allow delete: if isValidId(userId) && isValidId(docId) && isFounder();
+      }
+    }
+
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isSignedIn() && (isApprovedStaff() || isFounder());
+      allow list: if isSignedIn() && (isApprovedStaff() || isFounder() || existing().isSystem == true);
+      allow create: if isValidId(roleId) && isFounder() && isValidRole(incoming()) &&
+        incoming().id == roleId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(roleId) && isFounder() && isValidRole(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(roleId) && isFounder() && existing().isSystem == false;
+    }
+
+    match /permissions/{permissionId} {
+      allow get: if isValidId(permissionId) && isSignedIn() && (isApprovedStaff() || isFounder());
+      allow list: if isSignedIn() && (isApprovedStaff() || isFounder() || existing().id != '');
+      allow create, update: if isValidId(permissionId) && isFounder() && isValidPermission(incoming()) && incoming().id == permissionId;
+      allow delete: if isValidId(permissionId) && isFounder();
+    }
+
+    match /user_permissions/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || hasPerm('system_configuration') || isFounder());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || hasPerm('system_configuration') || isFounder());
+      allow create: if isValidId(userId) && isFounder() && isValidUserPermissionOverride(incoming()) &&
+        incoming().userId == userId && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isFounder() && isValidUserPermissionOverride(incoming()) &&
+        incoming().userId == existing().userId && incoming().updatedBy == request.auth.uid && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isFounder();
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId) && isSignedIn() && (isApprovedStaff() || isFounder());
+      allow list: if isSignedIn() && (isApprovedStaff() || isFounder() || existing().id != '');
+      allow create: if isValidId(departmentId) && (isFounder() || hasPerm('staff_management')) &&
+        isValidDepartment(incoming()) && incoming().id == departmentId &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(departmentId) && (isFounder() || hasPerm('staff_management')) &&
+        isValidDepartment(incoming()) && incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(departmentId) && isFounder();
+    }
+
+    match /activity_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        hasPerm('activity_management') ||
+        isFounder()
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        hasPerm('activity_management') ||
+        isFounder()
+      );
+
+      allow create: if isValidId(reportId) && (isStaffRanked() || isFounder()) &&
+        isValidActivityReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'PENDING' &&
+        incoming().hasTeamSpeakProof == true &&
+        incoming().proofFileName is string && incoming().proofFileName.size() >= 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(reportId) && isSignedIn() && isValidActivityReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().reportCode == existing().reportCode &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isFounder() && hasPerm('founder_verification') && (
+            (existing().userId != request.auth.uid && (
+              incoming().status == 'VERIFIED_BY_FOUNDER' ||
+              incoming().status in ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED']
+            )) ||
+            incoming().status in ['PENDING', 'UNDER_REVIEW']
+          )) ||
+          (isOwner(existing().userId) &&
+            isStaffRanked() &&
+            existing().status == 'PENDING' &&
+            incoming().status == 'PENDING' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['description', 'evidence', 'category', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(reportId) && (isFounder() || (isOwner(existing().userId) && isStaffRanked() && existing().status == 'PENDING'));
+    }
+
+    match /activity_proofs/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        hasPerm('activity_management') ||
+        isFounder()
+      );
+      allow list: if false;
+      allow create: if isValidId(reportId) && (isStaffRanked() || isFounder()) &&
+        isValidActivityProof(incoming()) &&
+        incoming().reportId == reportId &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reportId) && (isFounder() || (isOwner(existing().userId) && isStaffRanked()));
+    }
+
+    match /activity_verifications/{verificationId} {
+      allow get: if isValidId(verificationId) && isSignedIn() && (
+        existing().reportOwnerId == request.auth.uid ||
+        hasPerm('activity_management') ||
+        isFounder()
+      );
+      allow list: if isSignedIn() && (
+        existing().reportOwnerId == request.auth.uid ||
+        hasPerm('activity_management') ||
+        isFounder()
+      );
+      allow create: if isValidId(verificationId) && (isStaffRanked() || isFounder()) &&
+        isValidActivityVerification(incoming()) &&
+        incoming().id == verificationId &&
+        incoming().actorId == request.auth.uid &&
+        incoming().timestamp == request.time &&
+        exists(/databases/$(database)/documents/activity_reports/$(incoming().reportId)) && (
+          incoming().action == 'SUBMITTED' ||
+          (isFounder() && hasPerm('founder_verification'))
+        );
+      allow update, delete: if false;
+    }
+
+    match /tickets/{ticketId} {
+      allow get, list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        hasPerm('ticket_management') ||
+        isFounder()
+      );
+      allow create: if isValidId(ticketId) && (isApprovedStaff() || isFounder()) &&
+        isValidTicket(incoming()) &&
+        incoming().id == ticketId &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'OPEN' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId) && isSignedIn() && isValidTicket(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ticketCode == existing().ticketCode &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          hasPerm('ticket_management') ||
+          isFounder() ||
+          (isOwner(existing().userId) &&
+            isApprovedStaff() &&
+            existing().status != 'CLOSED' &&
+            incoming().status == 'CLOSED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(ticketId) && isFounder();
+
+      match /messages/{messageId} {
+        allow get, list: if isValidId(ticketId) && isValidId(messageId) && isSignedIn() && (
+          isFounder() ||
+          hasPerm('ticket_management') ||
+          (isApprovedStaff() && get(/databases/$(database)/documents/tickets/$(ticketId)).data.userId == request.auth.uid)
+        );
+        allow create: if isValidId(ticketId) && isValidId(messageId) && (isApprovedStaff() || isFounder()) &&
+          isValidTicketMessage(incoming()) &&
+          incoming().id == messageId &&
+          incoming().ticketId == ticketId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/tickets/$(ticketId)) && (
+            isFounder() ||
+            hasPerm('ticket_management') ||
+            (get(/databases/$(database)/documents/tickets/$(ticketId)).data.userId == request.auth.uid &&
+              get(/databases/$(database)/documents/tickets/$(ticketId)).data.status != 'CLOSED' &&
+              incoming().isStaffReply == false
+            )
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        existing().userId == request.auth.uid || hasPerm('notification_management') || isFounder()
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid || hasPerm('notification_management') || isFounder()
+      );
+      allow create: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
+        incoming().id == notificationId &&
+        incoming().createdAt == request.time && (
+          isFounder() ||
+          hasPerm('notification_management') ||
+          hasPerm('account_management') ||
+          hasPerm('ticket_management') ||
+          hasPerm('meeting_management') ||
+          hasPerm('announcement_management') ||
+          (isApprovedStaff() && incoming().userId == request.auth.uid) ||
+          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET') ||
+          (incoming().type == 'NEW_ACCOUNT_REGISTRATION')
+        );
+      allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        isOwner(existing().userId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notificationId) && isSignedIn() && (isOwner(existing().userId) || isFounder());
+    }
+
+    match /chat_channels/{channelId} {
+      allow get: if isValidId(channelId) && isSignedIn() && (
+        isFounder() || hasPerm('system_configuration') || (isApprovedStaff() && canAccessChannel(channelId))
+      );
+      allow list: if isSignedIn() && (
+        isFounder() ||
+        hasPerm('system_configuration') ||
+        (isApprovedStaff() && (
+          existing().channelType == 'PUBLIC_STAFF' ||
+          userDoc().rankId in existing().allowedRankIds ||
+          request.auth.uid in existing().participantIds ||
+          (existing().channelType == 'DEPARTMENT' && existing().allowedDepartmentId == userDoc().departmentId)
+        ))
+      );
+      allow create: if isValidId(channelId) && (isFounder() || hasPerm('system_configuration')) &&
+        isValidChatChannel(incoming()) && incoming().id == channelId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(channelId) && (isFounder() || hasPerm('system_configuration')) &&
+        isValidChatChannel(incoming()) && incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(channelId) && (isFounder() || hasPerm('system_configuration'));
+    }
+
+    match /chat_messages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && (
+        isFounder() || (isApprovedStaff() && canAccessChannel(existing().channelId))
+      );
+      allow list: if isSignedIn() && (
+        isFounder() || (isApprovedStaff() && canAccessChannel(existing().channelId))
+      );
+      allow create: if isValidId(messageId) && (isApprovedStaff() || isFounder()) &&
+        hasPerm('internal_chat') &&
+        isValidChatMessage(incoming()) &&
+        incoming().id == messageId &&
+        incoming().senderId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/chat_channels/$(incoming().channelId)) &&
+        (isFounder() || canAccessChannel(incoming().channelId));
+      allow update: if false;
+      allow delete: if isValidId(messageId) && (isFounder() || (isApprovedStaff() && existing().senderId == request.auth.uid));
+    }
+
+    match /meetings/{meetingId} {
+      allow get: if isValidId(meetingId) && isSignedIn() && (
+        isFounder() || hasPerm('meeting_management') ||
+        (isApprovedStaff() && (request.auth.uid in existing().participantIds || existing().createdBy == request.auth.uid))
+      );
+      allow list: if isSignedIn() && (
+        isFounder() || hasPerm('meeting_management') ||
+        (isApprovedStaff() && (request.auth.uid in existing().participantIds || existing().createdBy == request.auth.uid))
+      );
+      allow create: if isValidId(meetingId) && (isFounder() || hasPerm('meeting_management')) &&
+        isValidMeeting(incoming()) && incoming().id == meetingId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(meetingId) && (isFounder() || hasPerm('meeting_management')) &&
+        isValidMeeting(incoming()) && incoming().id == existing().id &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(meetingId) && (isFounder() || hasPerm('meeting_management'));
+    }
+
+    match /meeting_participants/{participantDocId} {
+      allow get, list: if isSignedIn() && (
+        isFounder() || hasPerm('meeting_management') ||
+        (isApprovedStaff() && existing().userId == request.auth.uid)
+      );
+      allow create: if isValidId(participantDocId) && (isApprovedStaff() || isFounder()) &&
+        isValidMeetingParticipant(incoming()) &&
+        incoming().id == participantDocId &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/meetings/$(incoming().meetingId)) &&
+        (isFounder() || hasPerm('meeting_management') || incoming().userId == request.auth.uid);
+      allow update: if isValidId(participantDocId) && (isApprovedStaff() || isFounder()) &&
+        isValidMeetingParticipant(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().meetingId == existing().meetingId &&
+        incoming().userId == existing().userId &&
+        incoming().updatedAt == request.time &&
+        (isFounder() || hasPerm('meeting_management') || (
+          incoming().userId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['rsvpStatus', 'note', 'updatedAt'])
+        ));
+      allow delete: if isValidId(participantDocId) && (isFounder() || hasPerm('meeting_management'));
+    }
+
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && isSignedIn() && (
+        isFounder() || hasPerm('document_management') ||
+        (isApprovedStaff() && (existing().allowedRankIds.size() == 0 || userDoc().rankId in existing().allowedRankIds))
+      );
+      allow list: if isSignedIn() && (
+        isFounder() || hasPerm('document_management') ||
+        (isApprovedStaff() && (existing().allowedRankIds.size() == 0 || userDoc().rankId in existing().allowedRankIds))
+      );
+      allow create: if isValidId(documentId) && (isFounder() || hasPerm('document_management')) &&
+        isValidOfficialDocument(incoming()) && incoming().id == documentId &&
+        incoming().uploadedBy == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(documentId) && (isFounder() || hasPerm('document_management')) &&
+        isValidOfficialDocument(incoming()) && incoming().id == existing().id &&
+        incoming().uploadedBy == existing().uploadedBy &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(documentId) && (isFounder() || hasPerm('document_management'));
+    }
+
+    match /document_blobs/{documentId} {
+      allow get: if isValidId(documentId) && isSignedIn() && (
+        isFounder() || hasPerm('document_management') || (isApprovedStaff() && canAccessDocument(documentId))
+      );
+      allow list: if false;
+      allow create: if isValidId(documentId) && (isFounder() || hasPerm('document_management')) &&
+        isValidDocumentBlob(incoming()) &&
+        incoming().documentId == documentId &&
+        incoming().uploadedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(documentId) && (isFounder() || hasPerm('document_management'));
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if isSignedIn() && (
+        isFounder() || hasPerm('announcement_management') ||
+        (isApprovedStaff() && (
+          existing().targetAudience == 'ALL_STAFF' ||
+          (existing().targetAudience == 'DEPARTMENT' && existing().targetDepartmentId == userDoc().departmentId) ||
+          (existing().targetAudience == 'MANAGEMENT' && userDoc().rankId in ['founder', 'owner', 'manager', 'supervisor'])
+        ))
+      );
+      allow create: if isValidId(announcementId) && (isFounder() || hasPerm('announcement_management')) &&
+        isValidAnnouncement(incoming()) && incoming().id == announcementId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId) && (isFounder() || hasPerm('announcement_management')) &&
+        isValidAnnouncement(incoming()) && incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(announcementId) && (isFounder() || hasPerm('announcement_management'));
+    }
+
+    match /audit_logs/{logId} {
+      allow get, list: if isSignedIn() && (isFounder() || hasPerm('audit_logs'));
+      allow create: if isValidId(logId) && isSignedIn() && isValidAuditLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().actorUserId == request.auth.uid &&
+        incoming().timestamp == request.time;
+      allow update, delete: if false;
+    }
+
+    match /system_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn() && (
+        isFounder() || isApprovedStaff() || settingId == 'config'
+      );
+      allow list: if isSignedIn() && (isFounder() || isApprovedStaff());
+      allow create, update: if isValidId(settingId) && (isFounder() || hasPerm('system_configuration')) &&
+        isValidSystemSetting(incoming()) &&
+        incoming().id == settingId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,486 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Operational staff profile (non-PII fields; PII isolated in private subcollection)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "staffCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\.\\-]+$" },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "teamspeakUsername": { "type": "string", "maxLength": 64 },
+        "discordUsername": { "type": "string", "maxLength": 64 },
+        "rankId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "SUSPENDED", "REJECTED"] },
+        "totalApprovedMinutes": { "type": "number" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "staffCode", "firstName", "lastName", "username", "rankId", "status", "totalApprovedMinutes", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII and private preferences for a staff member",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "invitationCode": { "type": "string", "maxLength": 64 },
+        "notifyActivityWarnings": { "type": "boolean" },
+        "notifyMeetings": { "type": "boolean" },
+        "notifyChat": { "type": "boolean" },
+        "notifyAnnouncements": { "type": "boolean" },
+        "notifyDesktop": { "type": "boolean" },
+        "notifyEmail": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Role": {
+      "title": "Role",
+      "description": "Staff rank with independent permission list",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nameFa": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "priority": { "type": "number" },
+        "isSystem": { "type": "boolean" },
+        "color": { "type": "string", "maxLength": 24 },
+        "permissions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "nameFa", "priority", "isSystem", "permissions", "createdAt", "updatedAt"]
+    },
+    "Permission": {
+      "title": "Permission",
+      "description": "System permission catalog entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 64 },
+        "labelFa": { "type": "string", "maxLength": 120 },
+        "descriptionFa": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["id", "category", "labelFa"]
+    },
+    "UserPermissionOverride": {
+      "title": "UserPermissionOverride",
+      "description": "Individual permissions and permission groups assigned to a specific user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedPermissions": { "type": "array" },
+        "revokedPermissions": { "type": "array" },
+        "customGroupName": { "type": "string", "maxLength": 64 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedPermissions", "revokedPermissions", "updatedBy", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Organizational staff department",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nameFa": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 300 },
+        "leadUserId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "nameFa", "createdAt", "updatedAt"]
+    },
+    "ActivityReport": {
+      "title": "ActivityReport",
+      "description": "Staff activity submission with multi-tier verification workflow",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "dateGregorian": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "dateJalali": { "type": "string", "maxLength": 16 },
+        "startTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "endTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "startMinutes": { "type": "number" },
+        "endMinutes": { "type": "number" },
+        "durationMinutes": { "type": "number" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "evidence": { "type": "string", "maxLength": 600 },
+        "hasTeamSpeakProof": { "type": "boolean" },
+        "proofFileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "status": { "type": "string", "enum": ["PENDING", "UNDER_REVIEW", "APPROVED", "REJECTED", "VERIFIED_BY_FOUNDER"] },
+        "reviewerId": { "type": "string", "maxLength": 128 },
+        "reviewerName": { "type": "string", "maxLength": 100 },
+        "reviewComment": { "type": "string", "maxLength": 500 },
+        "founderVerifierId": { "type": "string", "maxLength": 128 },
+        "founderVerifierName": { "type": "string", "maxLength": 100 },
+        "founderComment": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reportCode", "userId", "userName", "dateGregorian", "startTime", "endTime", "startMinutes", "endMinutes", "durationMinutes", "category", "description", "hasTeamSpeakProof", "proofFileName", "status", "createdAt", "updatedAt"]
+    },
+    "ActivityProof": {
+      "title": "ActivityProof",
+      "description": "Mandatory compressed TeamSpeak online screenshot attached to an activity report",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "maxLength": 64 },
+        "imageDataUrl": { "type": "string", "maxLength": 600000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "userId", "fileName", "mimeType", "imageDataUrl", "createdAt"]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "Support and mandatory rank request tickets",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketCode": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "userRankId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "type": { "type": "string", "enum": ["RANK_REQUEST", "SUPPORT", "ACTIVITY_ISSUE", "OTHER"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "requestedRankId": { "type": "string", "maxLength": 64 },
+        "teamspeakUsername": { "type": "string", "maxLength": 64 },
+        "discordUsername": { "type": "string", "maxLength": 64 },
+        "inGameName": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"] },
+        "assignedToId": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 100 },
+        "resolutionNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ticketCode", "userId", "userName", "userRankId", "type", "title", "description", "status", "createdAt", "updatedAt"]
+    },
+    "TicketMessage": {
+      "title": "TicketMessage",
+      "description": "Message inside a staff/member ticket conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderRankName": { "type": "string", "maxLength": 64 },
+        "isStaffReply": { "type": "boolean" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ticketId", "senderId", "senderName", "isStaffReply", "content", "createdAt"]
+    },
+    "ActivityVerification": {
+      "title": "ActivityVerification",
+      "description": "Immutable verification action history for an activity report",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "action": { "type": "string", "enum": ["SUBMITTED", "UNDER_REVIEW", "APPROVED", "REJECTED", "VERIFIED_BY_FOUNDER"] },
+        "comment": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reportId", "reportOwnerId", "actorId", "actorName", "action", "timestamp"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-targeted real-time notification",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "category": { "type": "string", "maxLength": 48 },
+        "isRead": { "type": "boolean" },
+        "dedupeKey": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "type", "title", "message", "category", "isRead", "createdAt"]
+    },
+    "ChatChannel": {
+      "title": "ChatChannel",
+      "description": "Internal communication channel with rank/department access control",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "nameFa": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 240 },
+        "channelType": { "type": "string", "enum": ["PUBLIC_STAFF", "MANAGEMENT", "ADMINISTRATION", "MEDIA", "DEPARTMENT", "DIRECT"] },
+        "allowedRankIds": { "type": "array" },
+        "allowedDepartmentId": { "type": "string", "maxLength": 64 },
+        "participantIds": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "nameFa", "channelType", "allowedRankIds", "participantIds", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message within an authorized internal chat channel",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderRankName": { "type": "string", "maxLength": 64 },
+        "senderPhotoURL": { "type": "string", "maxLength": 512 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channelId", "senderId", "senderName", "content", "createdAt"]
+    },
+    "Meeting": {
+      "title": "Meeting",
+      "description": "Scheduled official Caspian RolePlay meeting",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "dateGregorian": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "dateJalali": { "type": "string", "maxLength": 16 },
+        "timeTehran": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "durationMinutes": { "type": "number" },
+        "platform": { "type": "string", "maxLength": 64 },
+        "meetingLink": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["SCHEDULED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+        "participantIds": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "dateGregorian", "timeTehran", "durationMinutes", "platform", "status", "participantIds", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MeetingParticipant": {
+      "title": "MeetingParticipant",
+      "description": "Participant RSVP record for a meeting",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "meetingId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "rsvpStatus": { "type": "string", "enum": ["PENDING", "CONFIRMED", "DECLINED"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "meetingId", "userId", "userName", "rsvpStatus", "updatedAt"]
+    },
+    "OfficialDocument": {
+      "title": "OfficialDocument",
+      "description": "Official PDF document metadata and access controls",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 800 },
+        "docType": { "type": "string", "enum": ["MEETING_SUMMARY", "MANAGEMENT_DECISION", "OFFICIAL_INSTRUCTION", "STAFF_DOCUMENT", "INTERNAL_REPORT"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileSizeBytes": { "type": "number" },
+        "mimeType": { "type": "string", "enum": ["application/pdf"] },
+        "storageUrl": { "type": "string", "maxLength": 1000 },
+        "associatedMeetingId": { "type": "string", "maxLength": 128 },
+        "allowedRankIds": { "type": "array" },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "docType", "fileName", "fileSizeBytes", "mimeType", "allowedRankIds", "uploadedBy", "uploadedByName", "createdAt", "updatedAt"]
+    },
+    "DocumentBlob": {
+      "title": "DocumentBlob",
+      "description": "Validated PDF base64 payload for offline-resilient preview when Storage bucket is unconfigured",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "base64Data": { "type": "string", "maxLength": 900000 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "base64Data", "uploadedBy", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Official management announcement",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 3000 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "priority": { "type": "string", "enum": ["NORMAL", "IMPORTANT", "URGENT"] },
+        "targetAudience": { "type": "string", "enum": ["ALL_STAFF", "MANAGEMENT", "DEPARTMENT"] },
+        "targetDepartmentId": { "type": "string", "maxLength": 64 },
+        "attachmentName": { "type": "string", "maxLength": 180 },
+        "attachmentUrl": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "authorId", "authorName", "priority", "targetAudience", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and administrative audit log entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 600 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUserId", "actorName", "action", "targetType", "targetId", "details", "timestamp"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "System-wide activity and organizational configuration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dailyRequiredMinutes": { "type": "number" },
+        "weeklyRequiredMinutes": { "type": "number" },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "requireInvitationCode": { "type": "boolean" },
+        "defaultInvitationCode": { "type": "string", "maxLength": 64 },
+        "autoReminderMinutes": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "dailyRequiredMinutes", "weeklyRequiredMinutes", "timezone", "requireInvitationCode", "updatedBy", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Non-PII username uniqueness reservation",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Non-PII username reservation index"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Operational staff profile records (non-PII)"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII and notification preferences per user"
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/Role" },
+      "description": "Staff ranks and permission mappings"
+    },
+    "/permissions/{permissionId}": {
+      "schema": { "$ref": "#/entities/Permission" },
+      "description": "Granular system permission definitions"
+    },
+    "/user_permissions/{userId}": {
+      "schema": { "$ref": "#/entities/UserPermissionOverride" },
+      "description": "Individual user permission overrides"
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Organizational departments"
+    },
+    "/activity_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ActivityReport" },
+      "description": "Staff activity logs and Founder-exclusive verification states"
+    },
+    "/activity_proofs/{reportId}": {
+      "schema": { "$ref": "#/entities/ActivityProof" },
+      "description": "Mandatory TeamSpeak online screenshot image proof per activity report"
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Member rank request tickets and staff support tickets"
+    },
+    "/tickets/{ticketId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TicketMessage" },
+      "description": "Conversation messages inside tickets"
+    },
+    "/activity_verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/ActivityVerification" },
+      "description": "Permanent history of activity verification actions"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user real-time notifications"
+    },
+    "/chat_channels/{channelId}": {
+      "schema": { "$ref": "#/entities/ChatChannel" },
+      "description": "Internal staff communication channels"
+    },
+    "/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time messages scoped by channel authorization"
+    },
+    "/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/Meeting" },
+      "description": "Scheduled official staff meetings"
+    },
+    "/meeting_participants/{participantDocId}": {
+      "schema": { "$ref": "#/entities/MeetingParticipant" },
+      "description": "Meeting participant attendance confirmations"
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/OfficialDocument" },
+      "description": "PDF document metadata and rank access controls"
+    },
+    "/document_blobs/{documentId}": {
+      "schema": { "$ref": "#/entities/DocumentBlob" },
+      "description": "PDF binary data payloads protected by parent document permissions"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Official management announcements"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable security and management audit logs"
+    },
+    "/system_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "System-wide configuration (daily/weekly quotas, timezone)"
+    }
+  }
+}

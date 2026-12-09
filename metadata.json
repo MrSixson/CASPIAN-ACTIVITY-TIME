@@ -1,0 +1,6 @@
+{
+  "name": "CASPIAN ACTIVITY TIME",
+  "description": "سامانه رسمی مدیریت کادر و پایش فعالیت کاسپین رول‌پلی — مدیریت زمان، ثبت و تأیید فعالیت، ارتباطات داخلی، جلسات و مرکز فرماندهی مدیریتی.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
