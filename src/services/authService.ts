@@ -214,21 +214,28 @@ async function executeProvisionUserProfile(
       updatedAt: now,
     });
 
-    const auditId = buildSafeId('aud');
-    batch.set(doc(db, 'audit_logs', auditId), {
-      id: auditId,
-      actorUserId: firebaseUser.uid,
-      actorName: sanitizeText(`${firstName} ${lastName}`, 100) || 'کاربر کاسپین',
-      action: 'ACCOUNT_CREATED',
-      targetType: 'users',
-      targetId: firebaseUser.uid,
-      details: isFounderEmail
-        ? 'راه‌اندازی و ورود بنیان‌گذار سامانه کاسپین'
-        : `ثبت‌نام عضو جدید با رنک پیش‌فرض Member (${baseUsername})`,
-      timestamp: now,
-    });
-
+    // Profile and private settings are the critical account records.
+    // Audit logging is deliberately decoupled so a logging-rule failure
+    // can never leave a newly authenticated user without a profile.
     await batch.commit();
+
+    try {
+      const auditId = buildSafeId('aud');
+      await setDoc(doc(db, 'audit_logs', auditId), {
+        id: auditId,
+        actorUserId: firebaseUser.uid,
+        actorName: sanitizeText(`${firstName} ${lastName}`, 100) || 'کاربر کاسپین',
+        action: 'ACCOUNT_CREATED',
+        targetType: 'users',
+        targetId: firebaseUser.uid,
+        details: isFounderEmail
+          ? 'راه‌اندازی و ورود بنیان‌گذار سامانه کاسپین'
+          : `ثبت‌نام عضو جدید با رنک پیش‌فرض Member (${baseUsername})`,
+        timestamp: serverTimestamp(),
+      });
+    } catch (auditError) {
+      console.warn('Account created, but its audit entry could not be saved:', auditError);
+    }
 
     if (isFounderEmail) {
       await ensureSystemBootstrapped(firebaseUser.uid);
