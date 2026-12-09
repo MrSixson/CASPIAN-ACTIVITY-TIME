@@ -54,6 +54,13 @@ service cloud.firestore {
       return isEmailVerified() && userExists() && userDoc().status == 'APPROVED';
     }
 
+    function isManagementUser(uid) {
+      let userPath = /databases/$(database)/documents/users/$(uid);
+      return exists(userPath) &&
+        get(userPath).data.status == 'APPROVED' &&
+        get(userPath).data.rankId in ['founder', 'owner', 'manager', 'supervisor'];
+    }
+
     function isStaffRanked() {
       return isApprovedStaff() && userDoc().rankId != 'member';
     }
@@ -714,7 +721,7 @@ service cloud.firestore {
           hasPerm('meeting_management') ||
           hasPerm('announcement_management') ||
           (isApprovedStaff() && incoming().userId == request.auth.uid) ||
-          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET')
+          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET' && isManagementUser(incoming().userId))
         );
       allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
         incoming().id == existing().id &&
