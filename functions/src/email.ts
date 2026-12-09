@@ -1,0 +1,107 @@
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import { defineSecret } from 'firebase-functions/params';
+import { onRequest } from 'firebase-functions/v2/https';
+
+const DATABASE_ID = 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
+const db = getFirestore(DATABASE_ID);
+const resendApiKey = defineSecret('RESEND_API_KEY');
+const founderEmail = 'aminjodaie314@gmail.com';
+const managementRanks = new Set(['founder', 'owner', 'manager', 'supervisor']);
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function jsonError(res: import('express').Response, status: number, error: string): void {
+  res.status(status).json({ error });
+}
+
+export const emailApi = onRequest(
+  { region: 'europe-west1', cors: true, secrets: [resendApiKey] },
+  async (req, res) => {
+    if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
+    const isStatus = req.path.endsWith('/email-status');
+    const isSend = req.path.endsWith('/send-email');
+    if ((!isStatus && !isSend) || (req.method !== 'GET' && !(isSend && req.method === 'POST'))) {
+      jsonError(res, 404, 'Not found'); return;
+    }
+
+    try {
+      const authorization = req.header('authorization') || '';
+      const token = authorization.startsWith('Bearer ') ? authorization.slice(7).trim() : '';
+      if (!token) { jsonError(res, 401, 'Missing Authorization token'); return; }
+
+      const caller = await getAuth().verifyIdToken(token, true);
+      if (caller.email_verified !== true) { jsonError(res, 403, 'Verified email required'); return; }
+      const callerSnap = await db.doc('users/' + caller.uid).get();
+      const callerData = callerSnap.data();
+      const isFounder = caller.email?.toLowerCase() === founderEmail && callerData?.rankId === 'founder';
+      if (!callerSnap.exists || (callerData?.status !== 'APPROVED' && !isFounder)) {
+        jsonError(res, 403, 'Caller account is not approved'); return;
+      }
+      const rankId = String(callerData?.rankId || 'member');
+      const isManagement = isFounder || managementRanks.has(rankId);
+
+      const apiKey = resendApiKey.value();
+      if (isStatus) {
+        res.json({ configured: Boolean(apiKey), provider: apiKey ? 'resend' : 'none' });
+        return;
+      }
+      if (!apiKey) {
+        res.json({ ok: true, configured: false, provider: 'none', sentCount: 0 });
+        return;
+      }
+
+      const body = req.body as {
+        recipients?: Array<{ uid?: string; name?: string }>;
+        title?: string;
+        message?: string;
+        category?: string;
+      };
+      const recipients = body?.recipients;
+      const title = typeof body?.title === 'string' ? body.title.trim() : '';
+      const message = typeof body?.message === 'string' ? body.message.trim() : '';
+      const category = typeof body?.category === 'string' ? body.category : 'system';
+      if (!Array.isArray(recipients) || recipients.length < 1 || recipients.length > 50 ||
+          title.length < 1 || title.length > 140 || message.length < 1 || message.length > 600) {
+        jsonError(res, 400, 'Invalid email notification payload'); return;
+      }
+
+      let sentCount = 0;
+      let skippedCount = 0;
+      for (const recipient of recipients) {
+        const uid = typeof recipient?.uid === 'string' ? recipient.uid : '';
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) { skippedCount++; continue; }
+        const isSelf = uid === caller.uid;
+        if (!isSelf && !isManagement) { skippedCount++; continue; }
+        const privateSnap = await db.doc('users/' + uid + '/private/info').get();
+        const privateData = privateSnap.data();
+        if (!privateSnap.exists || privateData?.notifyEmail === false ||
+            typeof privateData?.email !== 'string' || !privateData.email.includes('@')) {
+          skippedCount++; continue;
+        }
+        const safeTitle = escapeHtml(title);
+        const safeMessage = escapeHtml(message).replace(/\n/g, '<br />');
+        const safeName = escapeHtml(typeof recipient.name === 'string' ? recipient.name.slice(0, 100) : 'همکار گرامی');
+        const from = process.env.SMTP_FROM || 'Caspian Activity Time <onboarding@resend.dev>';
+        const response = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from,
+            to: [privateData.email],
+            subject: 'CASPIAN ACTIVITY TIME | ' + title,
+            text: safeName + '\n\n' + title + '\n' + message,
+            html: '<div dir="rtl" style="font-family:Tahoma,sans-serif;background:#070B12;color:#fff;padding:24px"><div style="max-width:560px;margin:auto;background:#0B1220;border:1px solid #F4C96B;border-radius:12px;padding:20px"><h2 style="color:#F4C96B">' + safeTitle + '</h2><p>' + safeName + '</p><p style="line-height:1.8">' + safeMessage + '</p><small>' + escapeHtml(category.slice(0,48)) + '</small></div></div>',
+          }),
+        });
+        if (response.ok) sentCount++; else skippedCount++;
+      }
+      res.json({ ok: true, configured: true, provider: 'resend', sentCount, skippedCount });
+    } catch (error) {
+      console.error('Email API request failed', error);
+      jsonError(res, 401, 'Unauthorized request');
+    }
+  },
+);
