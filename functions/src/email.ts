@@ -6,8 +6,8 @@ import { onRequest } from 'firebase-functions/v2/https';
 
 if (getApps().length === 0) initializeApp();
 
-const DATABASE_ID = 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
-const db = getFirestore(DATABASE_ID);
+const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
+const db = DATABASE_ID === '(default)' ? getFirestore() : getFirestore(DATABASE_ID);
 const resendApiKey = defineSecret('RESEND_API_KEY');
 const smtpFrom = defineString('SMTP_FROM', { default: 'Caspian Activity Time <onboarding@resend.dev>' });
 const founderEmail = 'aminjodaie314@gmail.com';
