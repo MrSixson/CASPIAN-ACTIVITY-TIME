@@ -2,6 +2,9 @@ name: Deploy CASPIAN ACTIVITY TIME
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - launch-preparation
 
 permissions:
   contents: read
