@@ -66,6 +66,15 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain("id.matches('^[a-zA-Z0-9_\\\\-]+$')");
   });
 
+  it('13. Prevents arbitrary signed-in users from creating registration notifications for other accounts', () => {
+    const notificationRules = rules.slice(
+      rules.indexOf('match /notifications/{notificationId}'),
+      rules.indexOf('match /chat_channels/{channelId}'),
+    );
+    expect(notificationRules).not.toContain("incoming().type == 'NEW_ACCOUNT_REGISTRATION'");
+    expect(notificationRules).toContain("isApprovedStaff() && incoming().userId == request.auth.uid");
+  });
+
   it('12. Enforces strict server timestamp request.time on create/update', () => {
     expect(rules).toContain('incoming().createdAt == request.time');
     expect(rules).toContain('incoming().updatedAt == request.time');
