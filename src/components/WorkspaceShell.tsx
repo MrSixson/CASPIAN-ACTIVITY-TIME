@@ -33,7 +33,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCaspianData } from '../hooks/useCaspianData';
 import { logoutAccount } from '../services/authService';
 import { markNotificationRead } from '../services/caspianService';
-import type { NotificationItem, PermissionKey } from '../types/caspian';
+import { HIGH_MANAGEMENT_RANK_IDS, type NotificationItem, type PermissionKey } from '../types/caspian';
 import {
   getDesktopNotificationPermission,
   registerNotificationWorker,
@@ -200,6 +200,7 @@ export const WorkspaceShell: React.FC = () => {
   const { staffProfile, privateInfo, currentRole, isFounder, hasPermission } = useAuth();
   const data = useCaspianData();
   const isMemberOnly = !isFounder && staffProfile?.rankId === 'member';
+  const isHighRank = isFounder || HIGH_MANAGEMENT_RANK_IDS.some((rankId) => rankId === staffProfile?.rankId);
   const [activePage, setActivePage] = useState(isMemberOnly ? 'member_onboarding' : 'overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
@@ -213,12 +214,16 @@ export const WorkspaceShell: React.FC = () => {
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    if (!isHighRank && activePage === 'notifications') {
+      setActivePage('announcements');
+      setNotifDropdownOpen(false);
+    }
     if (isMemberOnly && ['overview', 'my_activity', 'activity_history', 'chat', 'meetings', 'documents'].includes(activePage)) {
       setActivePage('member_onboarding');
     } else if (!isMemberOnly && activePage === 'member_onboarding') {
       setActivePage('overview');
     }
-  }, [isMemberOnly, activePage]);
+  }, [isMemberOnly, isHighRank, activePage]);
 
   // Register Service Worker & handle notification click focus from Windows Action Center
   useEffect(() => {
@@ -228,7 +233,7 @@ export const WorkspaceShell: React.FC = () => {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       const handler = (event: MessageEvent) => {
         if (event.data?.type === 'CASPIAN_OPEN_NOTIFICATIONS') {
-          setActivePage('notifications');
+          setActivePage(isHighRank ? 'notifications' : 'announcements');
         }
       };
       navigator.serviceWorker.addEventListener('message', handler);
@@ -268,7 +273,7 @@ export const WorkspaceShell: React.FC = () => {
           body: n.message,
           onClick: () => {
             if (!n.isRead) void markNotificationRead(n.id);
-            setActivePage('notifications');
+            setActivePage(isHighRank ? 'notifications' : 'announcements');
           },
         });
       }
@@ -289,9 +294,10 @@ export const WorkspaceShell: React.FC = () => {
     return STAFF_NAV.filter((item) => {
       if (item.memberOnly) return isMemberOnly;
       if (item.staffRankedOnly) return !isMemberOnly;
+      if (item.id === 'notifications') return isHighRank;
       return true;
     });
-  }, [isMemberOnly]);
+  }, [isMemberOnly, isHighRank]);
 
   const visibleMgmtNav = useMemo(() => {
     if (isMemberOnly) return [];
@@ -341,7 +347,7 @@ export const WorkspaceShell: React.FC = () => {
         case 'announcements':
           return <AnnouncementsView data={data} />;
         case 'notifications':
-          return <NotificationsView data={data} />;
+          return isHighRank ? <NotificationsView data={data} /> : <AnnouncementsView data={data} />;
         case 'profile':
           return <MyProfileView data={data} />;
         case 'settings':
@@ -370,7 +376,7 @@ export const WorkspaceShell: React.FC = () => {
       case 'announcements':
         return <AnnouncementsView data={data} />;
       case 'notifications':
-        return <NotificationsView data={data} />;
+        return isHighRank ? <NotificationsView data={data} /> : <AnnouncementsView data={data} />;
       case 'profile':
         return <MyProfileView data={data} />;
       case 'settings':
@@ -584,8 +590,8 @@ export const WorkspaceShell: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {/* Notification Dropdown Trigger */}
-            <div className="relative">
+            {/* Full notification center is reserved for high-management ranks. */}
+            {isHighRank && <div className="relative">
               <button
                 type="button"
                 onClick={() => setNotifDropdownOpen((v) => !v)}
@@ -668,7 +674,7 @@ export const WorkspaceShell: React.FC = () => {
                   </motion.div>
                 )}
               </AnimatePresence>
-            </div>
+            </div>}
 
             {isMemberOnly ? (
               <button
@@ -753,7 +759,8 @@ export const WorkspaceShell: React.FC = () => {
                 onClick={() => {
                   if (!liveToast.isRead) void markNotificationRead(liveToast.id);
                   setLiveToast(null);
-                  navigate('notifications');
+                  if (isHighRank) navigate('notifications');
+                  else navigate('announcements');
                 }}
                 className="flex items-start gap-3 text-right flex-1 min-w-0"
               >
