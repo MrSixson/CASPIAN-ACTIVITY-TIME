@@ -28,9 +28,12 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               <AlertTriangle className="w-7 h-7" />
             </div>
             <h1 className="text-xl font-bold">{safeError.title}</h1>
-            <p className="text-sm text-[#9AA4B2] leading-relaxed font-mono-tabular break-words">
+            <p className="text-sm text-[#9AA4B2] leading-relaxed break-words">
               {safeError.message}
             </p>
+            <div dir="ltr" className="text-[10px] tracking-wider text-[#667085] font-mono-tabular">
+              CASPIAN ERROR · {safeError.code}
+            </div>
             <button
               type="button"
               onClick={() => window.location.reload()}
