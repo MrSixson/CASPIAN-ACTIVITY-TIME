@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../utils/appErrors';
 import React, { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Award, BellRing, Camera, CheckCircle2, Eye, Lock, ShieldCheck, XCircle } from 'lucide-react';
@@ -90,7 +91,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
         setSelectedReport(null);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در ثبت بررسی.');
+      setErrorMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setBusyId(null);
     }
