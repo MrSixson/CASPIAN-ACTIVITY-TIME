@@ -259,7 +259,7 @@ export interface ActivitySession {
   endMinutes?: number;
   durationMinutes?: number;
   endProofFileName?: string;
-  reportId?: string;
+  reportCode?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
