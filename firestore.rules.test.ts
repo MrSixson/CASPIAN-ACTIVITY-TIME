@@ -9,10 +9,15 @@ import path from 'node:path';
 describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
 
-  it('1. Blocks self-escalation on registration (forces APPROVED + member + 0 mins)', () => {
-    expect(rules).toContain("incoming().status == 'APPROVED'");
+  it('1. Prevents self-approval on registration (forces PENDING + member + 0 mins)', () => {
+    expect(rules).toContain("incoming().status == 'PENDING'");
     expect(rules).toContain("incoming().rankId == 'member'");
     expect(rules).toContain('incoming().totalApprovedMinutes == 0');
+  });
+
+  it('1b. Creates non-Founder profiles as pending while preserving Founder bootstrap', () => {
+    const authService = fs.readFileSync(path.resolve(process.cwd(), 'src/services/authService.ts'), 'utf8');
+    expect(authService).toContain("const initialStatus = isFounderEmail ? 'APPROVED' : 'PENDING';");
   });
 
   it('2. Blocks staff from tampering with their own rankId or totalApprovedMinutes', () => {
