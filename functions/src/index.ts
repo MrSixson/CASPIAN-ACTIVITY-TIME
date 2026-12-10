@@ -55,9 +55,9 @@ export const validateInvitationCode = onCall(async (request) => {
   const required = settings?.requireInvitationCode === true;
   if (!required) return { valid: true, required: false };
 
-  const expected = typeof settings?.defaultInvitationCode === 'string'
-    ? settings.defaultInvitationCode
-    : '';
+  const secretSnap = await db.doc('system_secrets/invitation').get();
+  const secret = secretSnap.data();
+  const expected = typeof secret?.code === 'string' ? secret.code : '';
   if (!expected) {
     throw new HttpsError('failed-precondition', 'Invitation validation is not configured.');
   }
