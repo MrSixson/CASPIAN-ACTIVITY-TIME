@@ -10,6 +10,24 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
   const authService = fs.readFileSync(path.resolve(process.cwd(), 'src/services/authService.ts'), 'utf8');
 
+  it('keeps Site Founder identity separate and migrates only the legacy founder rank to Supervisor', () => {
+    expect(authService).toContain("existingData.rankId === 'founder'");
+    expect(authService).toContain("updates.rankId = 'supervisor'");
+    expect(authService).toContain("const initialRank = isFounderEmail ? 'supervisor' : 'member'");
+    expect(authService).not.toContain("updates.rankId = 'founder'");
+    expect(rules).toContain("request.auth.token.email == 'aminjodaie314@gmail.com'");
+    expect(rules).toContain("incoming().rankId == 'supervisor'");
+  });
+
+  it('allows the verified Site Founder to persist a staff-rank change on their own profile', () => {
+    const userRules = rules.slice(
+      rules.indexOf('match /users/{userId}'),
+      rules.indexOf('match /roles/{roleId}'),
+    );
+    expect(userRules).toContain('isFounder() ||');
+    expect(userRules).toContain("incoming().diff(existing()).affectedKeys().hasOnly(['firstName', 'lastName', 'photoURL', 'teamspeakUsername', 'discordUsername', 'rankId', 'departmentId', 'status', 'updatedAt'])");
+  });
+
   it('1. Blocks self-escalation on registration (forces PENDING + member + 0 mins)', () => {
     expect(rules).toContain("incoming().status == 'PENDING'");
     expect(rules).toContain("incoming().rankId == 'member'");

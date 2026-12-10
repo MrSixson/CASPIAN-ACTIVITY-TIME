@@ -177,6 +177,9 @@ export const StaffDirectoryView: React.FC<{ data: CaspianDataState }> = ({ data 
                             <div className="font-semibold text-white">
                               {u.firstName} {u.lastName}
                             </div>
+                            {isFounder && u.uid === staffProfile?.uid && (
+                              <div className="text-[10px] font-semibold text-[#F4C96B]">Site Founder</div>
+                            )}
                             <div className="text-[11px] text-[#9AA4B2]" dir="ltr">
                               @{u.username}
                             </div>

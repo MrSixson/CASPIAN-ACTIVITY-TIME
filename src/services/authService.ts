@@ -139,8 +139,13 @@ async function executeProvisionUserProfile(
         lastLoginAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      // Site Founder identity is separate from the staff rank. Never overwrite
-      // an existing organizational rank during login.
+      // Site Founder identity is separate from the staff rank.
+      // Migrate the legacy owner profile once: the old app incorrectly stored
+      // the owner as the Caspian Founder rank. Keep the requested Supervisor rank
+      // persisted, while leaving all later rank changes untouched.
+      if (isFounderEmail && existingData.rankId === 'founder') {
+        updates.rankId = 'supervisor';
+      }
       if (isFounderEmail && existingData.status !== 'APPROVED') {
         updates.status = 'APPROVED';
       }
