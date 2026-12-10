@@ -896,9 +896,9 @@ service cloud.firestore {
     }
 
     match /system_settings/{settingId} {
-      allow get: if isValidId(settingId) && isSignedIn() && (
-        isFounder() || isApprovedStaff() || settingId == 'config'
-      );
+      // System configuration contains private operational values (including
+      // the invitation secret). Never expose it to merely authenticated users.
+      allow get: if isValidId(settingId) && (isFounder() || isApprovedStaff());
       allow list: if isSignedIn() && (isFounder() || isApprovedStaff());
       allow create, update: if isValidId(settingId) && (isFounder() || hasPerm('system_configuration')) &&
         isValidSystemSetting(incoming()) &&
