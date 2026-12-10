@@ -1294,11 +1294,18 @@ export async function updateSystemSettings(params: {
       weeklyRequiredMinutes: params.weeklyRequiredMinutes,
       timezone: 'Asia/Tehran',
       requireInvitationCode: params.requireInvitationCode,
-      defaultInvitationCode: sanitizeText(params.defaultInvitationCode, 64),
       autoReminderMinutes: params.autoReminderMinutes,
       updatedBy: params.actor.uid,
       updatedAt: serverTimestamp(),
     });
+    if (params.actor.rankId === 'founder') {
+      await setDoc(doc(db, 'system_secrets', 'invitation'), {
+        id: 'invitation',
+        code: sanitizeText(params.defaultInvitationCode, 64),
+        updatedBy: params.actor.uid,
+        updatedAt: serverTimestamp(),
+      });
+    }
     await writeAuditLog({
       actorUserId: params.actor.uid,
       actorName: `${params.actor.firstName} ${params.actor.lastName}`,
