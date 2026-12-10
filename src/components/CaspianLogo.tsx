@@ -1,5 +1,4 @@
 import React from 'react';
-import officialCaspianLogo from '../assets/images/caspian_official_logo_1796835084355.jpg';
 
 interface CaspianLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -15,14 +14,12 @@ const SIZE_MAP = {
 
 export const CaspianLogo: React.FC<CaspianLogoProps> = ({ size = 'md', className = '' }) => {
   return (
-    <div
-      className={`relative shrink-0 overflow-hidden rounded-xl border border-[#F4C96B]/25 bg-[#070B12] ${SIZE_MAP[size]} ${className}`}
-    >
+    <div className={`relative shrink-0 ${SIZE_MAP[size]} ${className}`}>
       <img
-        src={officialCaspianLogo}
-        alt="Caspian RolePlay Official Logo"
+        src="/caspian-official-logo.jpg"
+        alt="Caspian RolePlay"
         draggable={false}
-        className="w-full h-full object-contain select-none"
+        className="block w-full h-full object-contain select-none"
       />
     </div>
   );
