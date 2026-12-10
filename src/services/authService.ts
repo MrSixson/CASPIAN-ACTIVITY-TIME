@@ -91,7 +91,6 @@ export async function provisionUserProfileIfMissing(
     username?: string;
     teamspeakUsername?: string;
     discordUsername?: string;
-    invitationCode?: string;
   },
 ): Promise<{ created: boolean; status: string }> {
   const existingPromise = inFlightProvisions.get(firebaseUser.uid);
@@ -120,7 +119,6 @@ async function executeProvisionUserProfile(
     username?: string;
     teamspeakUsername?: string;
     discordUsername?: string;
-    invitationCode?: string;
   },
 ): Promise<{ created: boolean; status: string }> {
   const userRef = doc(db, 'users', firebaseUser.uid);
@@ -205,7 +203,6 @@ async function executeProvisionUserProfile(
     batch.set(doc(db, 'users', firebaseUser.uid, 'private', 'info'), {
       uid: firebaseUser.uid,
       email: (firebaseUser.email || `${firebaseUser.uid}@caspian.local`).slice(0, 160),
-      invitationCode: sanitizeText(overrides?.invitationCode || '', 64),
       notifyActivityWarnings: true,
       notifyMeetings: true,
       notifyChat: true,
@@ -434,7 +431,6 @@ export async function registerStaffAccount(rawInput: {
       username: usernameLower,
       teamspeakUsername: input.teamspeakUsername,
       discordUsername: input.discordUsername,
-      invitationCode: input.invitationCode,
     });
 
     rememberUsernameHint(usernameLower, input.email);
