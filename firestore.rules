@@ -350,8 +350,8 @@ service cloud.firestore {
         data.timeTehran is string && data.timeTehran.size() == 5 && data.timeTehran.matches('^\\d{2}:\\d{2}$') &&
         data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
         data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 64 &&
-        (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300 && data.meetingLink.matches('^https?://.+
-        data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
+        (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300 && data.meetingLink.matches('^https?://.+')))
+        && data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
         data.participantIds is list && data.participantIds.size() <= 100 &&
         (data.participantIds.size() == 0 || data.participantIds[0] is string) &&
         isValidId(data.createdBy) &&
