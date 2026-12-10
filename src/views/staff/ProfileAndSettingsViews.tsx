@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../utils/appErrors';
 import React, { useState } from 'react';
 import { Bell, CheckCircle2, Eye, EyeOff, KeyRound, Lock, Save, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -37,7 +38,7 @@ export const MyProfileView: React.FC<{ data: CaspianDataState }> = ({ data }) =>
       });
       setMsg('اطلاعات پروفایل با موفقیت بروزرسانی شد.');
     } catch (err) {
-      setMsg(err instanceof Error ? err.message : 'خطا در ذخیره پروفایل.');
+      setMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setSaving(false);
     }
@@ -200,7 +201,7 @@ export const AccountSettingsView: React.FC = () => {
     } catch (err) {
       setStatusMsg({
         type: 'error',
-        text: err instanceof Error ? err.message : 'خطا در ذخیره تنظیمات اعلان.',
+        text: toUserMessage(err, 'DATA-002'),
       });
     } finally {
       setSaving(false);
@@ -226,7 +227,7 @@ export const AccountSettingsView: React.FC = () => {
     } catch (err) {
       setStatusMsg({
         type: 'error',
-        text: err instanceof Error ? err.message : 'خطا در ثبت رمز عبور.',
+        text: toUserMessage(err, 'SYS-001'),
       });
     } finally {
       setSavingPassword(false);
@@ -245,7 +246,7 @@ export const AccountSettingsView: React.FC = () => {
     } catch (err) {
       setStatusMsg({
         type: 'error',
-        text: err instanceof Error ? err.message : 'خطا در ارسال ایمیل.',
+        text: toUserMessage(err, 'SYS-001'),
       });
     }
   };

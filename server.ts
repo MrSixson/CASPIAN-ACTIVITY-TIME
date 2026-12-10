@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -428,10 +428,7 @@ async function createApp() {
       }
       await verifyFirebaseIdToken(token);
       const provider = getEmailProvider();
-      res.json({
-        configured: provider !== 'none',
-        provider,
-      });
+      res.json({ configured: provider !== 'none' });
     } catch {
       res.status(401).json({ error: 'Invalid or expired token' });
     }
@@ -467,12 +464,7 @@ async function createApp() {
 
       const provider = getEmailProvider();
       if (provider === 'none') {
-        res.json({
-          ok: true,
-          configured: false,
-          provider: 'none',
-          sentCount: 0,
-        });
+        res.json({ ok: true, configured: false, sentCount: 0 });
         return;
       }
 
@@ -490,7 +482,6 @@ async function createApp() {
 
       let sentCount = 0;
       let skippedCount = 0;
-      let lastError: string | undefined;
 
       for (const recipient of recipients) {
         const isSelf = recipient.uid === caller.uid;
@@ -528,9 +519,8 @@ async function createApp() {
           });
           sentCount++;
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          console.error('Failed to send notification email:', msg);
-          lastError = msg.slice(0, 200);
+          const errorCode = err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code : 'unknown';
+          console.error('[Caspian] Notification delivery failed:', { errorCode });
           skippedCount++;
         }
       }
@@ -538,14 +528,34 @@ async function createApp() {
       res.json({
         ok: true,
         configured: true,
-        provider,
         sentCount,
         skippedCount,
-        ...(lastError ? { lastError } : {}),
       });
     } catch {
       res.status(401).json({ error: 'Unauthorized request' });
     }
+  });
+
+  // Never return raw exception messages, stack traces, host details or provider responses.
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const parseError = Boolean(err && typeof err === 'object' && 'type' in err && err.type === 'entity.parse.failed');
+    const status = parseError ? 400 : 500;
+    const code = parseError ? 'INPUT-001' : 'SYS-001';
+    if (status === 500) {
+      const errorCode = err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code : 'unknown';
+      console.error('[Caspian] Unhandled API error:', { errorCode });
+    }
+    res.status(status).json({
+      ok: false,
+      error: {
+        code,
+        title: parseError ? 'اطلاعات ارسالی معتبر نیست' : 'انجام عملیات ممکن نشد',
+        message: parseError
+          ? 'ساختار درخواست معتبر نیست. اطلاعات را بررسی کنید.'
+          : 'در حال حاضر انجام این عملیات ممکن نیست. چند لحظه دیگر دوباره تلاش کنید.',
+        retryable: !parseError,
+      },
+    });
   });
 
   const isProd = process.env.NODE_ENV === 'production';
