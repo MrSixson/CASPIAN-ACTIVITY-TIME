@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -30,11 +31,34 @@ async function runBootstrap(founderUid: string): Promise<void> {
   let needsInitialBootstrap = false;
   try {
     const settingsRef = doc(db, 'system_settings', 'config');
-    const [settingsSnap, rolesSnap, mgmtChannelSnap] = await Promise.all([
+    const secretRef = doc(db, 'system_secrets', 'invitation');
+    const [settingsSnap, rolesSnap, mgmtChannelSnap, secretSnap] = await Promise.all([
       getDoc(settingsRef),
       getDocs(collection(db, 'roles')),
       getDoc(doc(db, 'chat_channels', 'management')),
+      getDoc(secretRef),
     ]);
+
+    // One-time migration: move any legacy invitation value out of the staff-
+    // readable settings document into the Founder-only secrets collection.
+    if (settingsSnap.exists() && 'defaultInvitationCode' in settingsSnap.data()) {
+      const legacyCode = settingsSnap.data().defaultInvitationCode;
+      const migrationBatch = writeBatch(db);
+      if (!secretSnap.exists() && typeof legacyCode === 'string' && legacyCode.length > 0) {
+        migrationBatch.set(secretRef, {
+          id: 'invitation',
+          code: legacyCode.slice(0, 64),
+          updatedBy: founderUid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      migrationBatch.update(settingsRef, {
+        defaultInvitationCode: deleteField(),
+        updatedBy: founderUid,
+        updatedAt: serverTimestamp(),
+      });
+      await migrationBatch.commit();
+    }
 
     const existingRoles = new Map<string, Record<string, unknown>>(
       rolesSnap.docs.map((d) => [d.id, d.data() as Record<string, unknown>]),
@@ -65,7 +89,6 @@ async function runBootstrap(founderUid: string): Promise<void> {
         weeklyRequiredMinutes: 1260,
         timezone: 'Asia/Tehran',
         requireInvitationCode: false,
-        defaultInvitationCode: '',
         autoReminderMinutes: 30,
         updatedBy: founderUid,
         updatedAt: now,
