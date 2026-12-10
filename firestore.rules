@@ -937,7 +937,9 @@ service cloud.firestore {
     }
 
     function isSafeHttpUrl(value) {
-      return value is string && value.size() <= 512 && value.matches('^https?://.+
+      return value is string && value.size() <= 512 && value.matches('^https?://.+');
+    }
+
     function incoming() {
       return request.resource.data;
     }
