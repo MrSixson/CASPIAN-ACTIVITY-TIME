@@ -590,7 +590,41 @@ service cloud.firestore {
         incoming().id == sessionId &&
         incoming().userId == request.auth.uid &&
         incoming().status == 'OPEN' &&
-        incoming().dateGregorian is string && incoming().dateGregorian.matches('^\\d{4}-\\d{2}-\\d{2}
+        incoming().dateGregorian is string && incoming().dateGregorian.size() == 10 &&
+        incoming().dateGregorian.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        incoming().dateJalali is string && incoming().dateJalali.size() <= 16 &&
+        incoming().startTime is string && incoming().startTime.matches('^[0-9]{2}:[0-9]{2}$') &&
+        incoming().startMinutes is number && incoming().startMinutes >= 0 && incoming().startMinutes < 1440 &&
+        incoming().userName is string && incoming().userName.size() >= 1 && incoming().userName.size() <= 100 &&
+        (!('departmentId' in incoming()) || (incoming().departmentId is string && incoming().departmentId.size() <= 64)) &&
+        (!('evidence' in incoming()) || (incoming().evidence is string && incoming().evidence.size() <= 600)) &&
+        incoming().category is string && incoming().category.size() >= 1 && incoming().category.size() <= 64 &&
+        incoming().description is string && incoming().description.size() >= 5 && incoming().description.size() <= 1500 &&
+        incoming().startProofFileName is string && incoming().startProofFileName.size() >= 1 && incoming().startProofFileName.size() <= 180 &&
+        incoming().startProofMimeType in ['image/png', 'image/jpeg', 'image/webp'] &&
+        incoming().startProofDataUrl is string && incoming().startProofDataUrl.size() <= 450000 &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(sessionId) && isOwner(existing().userId) && isStaffRanked() &&
+        existing().status == 'OPEN' &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().status == 'COMPLETED' &&
+        incoming().endTime is string && incoming().endTime.matches('^[0-9]{2}:[0-9]{2}$') &&
+        incoming().endMinutes is number && incoming().endMinutes > existing().startMinutes && incoming().endMinutes < 1440 &&
+        incoming().durationMinutes is number && incoming().durationMinutes == incoming().endMinutes - existing().startMinutes &&
+        incoming().durationMinutes >= 5 && incoming().durationMinutes <= 1440 &&
+        incoming().endProofFileName is string && incoming().endProofFileName.size() >= 1 && incoming().endProofFileName.size() <= 180 &&
+        incoming().reportCode is string && incoming().reportCode.size() >= 4 && incoming().reportCode.size() <= 32 &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'endTime', 'endMinutes', 'durationMinutes',
+          'endProofFileName', 'reportCode', 'updatedAt'
+        ]);
+      allow delete: if isValidId(sessionId) && isFounder();
+    }
+
       allow get: if isValidId(reportId) && isSignedIn() && (
         existing().userId == request.auth.uid ||
         hasPerm('activity_management') ||
