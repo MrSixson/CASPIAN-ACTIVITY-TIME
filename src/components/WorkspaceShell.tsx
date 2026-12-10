@@ -530,8 +530,11 @@ export const WorkspaceShell: React.FC = () => {
             <div className="text-xs font-bold text-white truncate">
               {staffProfile?.firstName} {staffProfile?.lastName}
             </div>
-            <div className="text-[11px] text-[#F4C96B] truncate">
-              {currentRole?.nameFa || staffProfile?.rankId}
+            {isFounder && (
+              <div className="text-[10px] text-[#F4C96B] font-semibold truncate">Site Founder</div>
+            )}
+            <div className="text-[11px] text-white/80 truncate">
+              رنک سازمانی: {currentRole?.nameFa || staffProfile?.rankId}
             </div>
           </div>
         </div>
