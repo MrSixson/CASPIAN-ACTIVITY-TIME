@@ -282,6 +282,65 @@ export const ManagementOverviewView: React.FC<{
         <span>جلسات پیش‌رو: <strong className="text-white font-mono-tabular">{kpis.upcomingMeetings}</strong></span>
       </div>
 
+      {/* Live activity intelligence */}
+      {(() => {
+        const counted = (status: string) => status === 'APPROVED' || status === 'VERIFIED_BY_FOUNDER';
+        const openSessions = data.sessions.filter((session) => session.status === 'OPEN');
+        const activeSessionUsers = new Set(openSessions.map((session) => session.userId));
+        const weeklyActive = filteredUsers.filter((user) =>
+          data.reports.some((report) =>
+            report.userId === user.uid &&
+            report.dateGregorian >= weekRange.weekStart &&
+            report.dateGregorian <= weekRange.weekEnd &&
+            counted(report.status),
+          ),
+        );
+        const noActivity = filteredUsers.filter((user) =>
+          user.status === 'APPROVED' &&
+          !data.reports.some((report) =>
+            report.userId === user.uid &&
+            report.dateGregorian >= weekRange.weekStart &&
+            report.dateGregorian <= weekRange.weekEnd &&
+            counted(report.status),
+          ),
+        );
+        const weeklyMinutes = filteredReports
+          .filter((report) =>
+            report.dateGregorian >= weekRange.weekStart &&
+            report.dateGregorian <= weekRange.weekEnd &&
+            counted(report.status),
+          )
+          .reduce((sum, report) => sum + report.durationMinutes, 0);
+        const averageHours = weeklyActive.length
+          ? (weeklyMinutes / weeklyActive.length / 60).toFixed(1)
+          : '0.0';
+        const liveCards = [
+          { label: 'اعضای دارای نشست باز', value: activeSessionUsers.size, detail: `${openSessions.length} نشست باز ثبت‌شده`, color: 'text-emerald-400', icon: Activity },
+          { label: 'اعضای فعال این هفته', value: weeklyActive.length, detail: 'حداقل یک گزارش تأییدشده', color: 'text-[#F4C96B]', icon: Users },
+          { label: 'بدون فعالیت تأییدشده', value: noActivity.length, detail: 'در بازه هفته جاری', color: 'text-red-300', icon: ShieldAlert },
+          { label: 'میانگین ساعت هفتگی', value: averageHours, detail: 'ساعت به‌ازای هر عضو فعال', color: 'text-blue-300', icon: Clock },
+        ];
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-bold text-white">نمای زنده فعالیت کادر</h2>
+              <span className="text-[10px] text-[#9AA4B2]">بر اساس نشست‌ها و گزارش‌های ثبت‌شده</span>
+            </div>
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+              {liveCards.map((item) => (
+                <div key={item.label} className="caspian-surface rounded-2xl p-4">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#9AA4B2]">
+                    <span>{item.label}</span><item.icon className={`w-4 h-4 ${item.color}`} />
+                  </div>
+                  <div className={`mt-3 text-2xl font-bold font-mono-tabular ${item.color}`}>{item.value}</div>
+                  <div className="mt-1 text-[10px] text-[#9AA4B2]">{item.detail}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Charts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="caspian-surface rounded-2xl p-5 space-y-3">
