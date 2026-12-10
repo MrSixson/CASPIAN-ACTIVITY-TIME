@@ -22,6 +22,9 @@ export async function registerNotificationWorker(): Promise<ServiceWorkerRegistr
 
 export function playNotificationChime(): void {
   if (typeof window === 'undefined') return;
+  // Browsers block audio before the page has received a user gesture.
+  // Skip the optional chime instead of creating a context that triggers autoplay warnings.
+  if (!navigator.userActivation?.hasBeenActive) return;
   try {
     const AudioCtx =
       window.AudioContext ||
@@ -64,8 +67,8 @@ export async function showWindowsDesktopNotification(params: {
 
   const options: NotificationOptions = {
     body: params.body,
-    icon: '/caspian-icon.svg',
-    badge: '/caspian-icon.svg',
+    icon: `${import.meta.env.BASE_URL}caspian-official-logo.webp`,
+    badge: `${import.meta.env.BASE_URL}caspian-official-logo.webp`,
     tag: `caspian-${params.id}`,
     dir: 'rtl',
     lang: 'fa',
