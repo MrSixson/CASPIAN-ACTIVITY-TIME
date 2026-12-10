@@ -405,7 +405,6 @@ export interface SystemSettings {
   weeklyRequiredMinutes: number;
   timezone: string;
   requireInvitationCode: boolean;
-  defaultInvitationCode?: string;
   autoReminderMinutes?: number;
   updatedBy: string;
   updatedAt: Timestamp;
