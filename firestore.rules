@@ -12,7 +12,7 @@ service cloud.firestore {
     // Core Primitives & Identity Helpers
     // =========================================================================
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     function incoming() {
       return request.resource.data;
     }
@@ -350,7 +350,7 @@ service cloud.firestore {
         data.timeTehran is string && data.timeTehran.size() == 5 && data.timeTehran.matches('^\\d{2}:\\d{2}$') &&
         data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
         data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 64 &&
-        (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300 && data.meetingLink.matches('^https?://.+')))
+        (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300 && data.meetingLink.matches('^https?://.+$')))
         && data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
         data.participantIds is list && data.participantIds.size() <= 100 &&
         (data.participantIds.size() == 0 || data.participantIds[0] is string) &&
@@ -937,7 +937,7 @@ service cloud.firestore {
     }
 
     function isSafeHttpUrl(value) {
-      return value is string && value.size() <= 512 && value.matches('^https?://.+');
+      return value is string && value.size() <= 512 && value.matches('^https?://.+$');
     }
 
     function incoming() {
@@ -3370,7 +3370,7 @@ service cloud.firestore {
     }
 
     function isSafeHttpUrl(value) {
-      return value is string && value.size() <= 512 && value.matches('^https?://.+
+      return value is string && value.size() <= 512 && value.matches('^https?://.+$');
     function incoming() {
       return request.resource.data;
     }
@@ -5801,7 +5801,7 @@ service cloud.firestore {
     }
 
     function isSafeHttpUrl(value) {
-      return value is string && value.size() <= 512 && value.matches('^https?://.+
+      return value is string && value.size() <= 512 && value.matches('^https?://.+$');
     function incoming() {
       return request.resource.data;
     }
@@ -8232,7 +8232,7 @@ service cloud.firestore {
     }
 
     function isSafeHttpUrl(value) {
-      return value is string && value.size() <= 512 && value.matches('^https?://.+
+      return value is string && value.size() <= 512 && value.matches('^https?://.+$');
     function incoming() {
       return request.resource.data;
     }
