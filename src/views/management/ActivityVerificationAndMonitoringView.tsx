@@ -151,6 +151,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
           description="فیلتر وضعیت را تغییر دهید یا منتظر ارسال گزارش‌های جدید کادر باشید."
         />
       ) : (
+        <>
         <div className="caspian-surface rounded-2xl p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -273,6 +274,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
             </table>
           </div>
         </div>
+        </>
       )}
 
       <CaspianModal
