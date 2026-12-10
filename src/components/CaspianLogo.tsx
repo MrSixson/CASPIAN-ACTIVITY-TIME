@@ -14,14 +14,14 @@ const SIZE_MAP = {
 
 export const CaspianLogo: React.FC<CaspianLogoProps> = ({ size = 'md', className = '' }) => {
   return (
-    <div
-      className={`relative shrink-0 overflow-hidden rounded-xl border border-[#F4C96B]/25 bg-[#070B12] ${SIZE_MAP[size]} ${className}`}
-    >
+    <div className={`relative shrink-0 ${SIZE_MAP[size]} ${className}`}>
       <img
-        src="/src/assets/images/caspian_official_logo_1796835084355.jpg"
-        alt="Caspian RolePlay Official Logo"
-        referrerPolicy="no-referrer"
-        className="w-full h-full object-contain select-none"
+        src={`${import.meta.env.BASE_URL}caspian-official-logo.webp`}
+        alt="Caspian RolePlay"
+        draggable={false}
+        className="block w-full h-full object-contain select-none"
+        decoding="async"
+        fetchPriority="high"
       />
     </div>
   );
