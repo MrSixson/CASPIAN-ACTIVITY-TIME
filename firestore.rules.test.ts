@@ -98,6 +98,13 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain('incoming().requireInvitationCode == existing().requireInvitationCode');
   });
 
+  it('19. Rejects unsafe URL schemes in meeting, announcement and document links', () => {
+    expect(rules).toContain("function isSafeHttpUrl(value)");
+    expect(rules).toContain("data.meetingLink.matches('^https?://.+')");
+    expect(rules).toContain("isSafeHttpUrl(data.attachmentUrl)");
+    expect(rules).toContain("isSafeHttpUrl(data.storageUrl)");
+  });
+
   it('18. Hides departments and permission catalog from unapproved accounts', () => {
     expect(rules).toContain("match /departments/{departmentId}");
     expect(rules).toContain("match /permissions/{permissionId}");
