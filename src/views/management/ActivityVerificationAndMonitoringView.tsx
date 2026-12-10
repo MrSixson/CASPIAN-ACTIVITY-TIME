@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Award, BellRing, Camera, CheckCircle2, Eye, Lock, ShieldCheck, XCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { CaspianDataState } from '../../hooks/useCaspianData';
@@ -147,7 +148,43 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
           description="فیلتر وضعیت را تغییر دهید یا منتظر ارسال گزارش‌های جدید کادر باشید."
         />
       ) : (
-        <div className="caspian-surface rounded-2xl overflow-hidden">
+        <div className="caspian-surface rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-white">نمودار روند فعالیت هر عضو</h2>
+            <p className="text-[11px] text-[#9AA4B2] mt-1">مجموع ساعات تأییدشده در هر روز، بر اساس جلسات تکمیل‌شده</p>
+          </div>
+          <select
+            value={selectedUser?.uid ?? ''}
+            onChange={(event) => setSelectedUserId(event.target.value)}
+            className="rounded-xl bg-[#070B12] border border-white/10 px-3 py-2 text-xs text-white min-w-52"
+          >
+            {data.users.filter((user) => user.status === 'APPROVED' && user.rankId !== 'member').map((user) => (
+              <option key={user.uid} value={user.uid}>{user.firstName} {user.lastName}</option>
+            ))}
+          </select>
+        </div>
+        {selectedUser ? (
+          <>
+            <div className="text-xs text-[#F4C96B]">{selectedUser.firstName} {selectedUser.lastName} · {trendDirection}</div>
+            <div className="h-64" dir="ltr">
+              {trendSeries.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trendSeries}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="date" stroke="#9AA4B2" fontSize={11} />
+                    <YAxis stroke="#9AA4B2" fontSize={11} unit="h" />
+                    <Tooltip contentStyle={{ backgroundColor: '#0B1220', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12 }} />
+                    <Line type="monotone" dataKey="hours" name="ساعت فعالیت" stroke="#F4C96B" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : <div className="h-full flex items-center justify-center text-xs text-[#9AA4B2]">هنوز گزارش تأییدشده‌ای برای این عضو وجود ندارد.</div>}
+            </div>
+          </>
+        ) : <div className="py-10 text-center text-xs text-[#9AA4B2]">عضو تأییدشده‌ای برای نمایش نمودار وجود ندارد.</div>}
+      </div>
+
+      <div className="caspian-surface rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="bg-white/[0.03] border-b border-white/10 text-[#9AA4B2]">
@@ -366,6 +403,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
 export const ActivityMonitoringView: React.FC<{ data: CaspianDataState }> = ({ data }) => {
   const { systemSettings } = useAuth();
   const [sendingWarn, setSendingWarn] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState('');
   const dailyReq = systemSettings?.dailyRequiredMinutes ?? 180;
   const weeklyReq = systemSettings?.weeklyRequiredMinutes ?? 1260;
 
@@ -400,6 +438,34 @@ export const ActivityMonitoringView: React.FC<{ data: CaspianDataState }> = ({ d
       })
       .sort((a, b) => a.weekly.percentage - b.weekly.percentage);
   }, [data.users, data.reports, today, weekRange, dailyReq, weeklyReq]);
+
+  const selectedUser = data.users.find((user) => user.uid === selectedUserId) ??
+    data.users.find((user) => user.status === 'APPROVED' && user.rankId !== 'member') ?? null;
+  const trendSeries = useMemo(() => {
+    if (!selectedUser) return [];
+    const totals = new Map<string, number>();
+    data.reports
+      .filter((report) =>
+        report.userId === selectedUser.uid &&
+        (report.status === 'APPROVED' || report.status === 'VERIFIED_BY_FOUNDER')
+      )
+      .forEach((report) => {
+        totals.set(report.dateGregorian, (totals.get(report.dateGregorian) ?? 0) + report.durationMinutes / 60);
+      });
+    return Array.from(totals.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14)
+      .map(([date, hours]) => ({ date: toJalaliDate(date).slice(5), hours: Number(hours.toFixed(2)) }));
+  }, [data.reports, selectedUser]);
+  const trendDirection = useMemo(() => {
+    if (trendSeries.length < 2) return 'داده کافی برای تشخیص روند وجود ندارد';
+    const midpoint = Math.floor(trendSeries.length / 2);
+    const first = trendSeries.slice(0, midpoint).reduce((sum, item) => sum + item.hours, 0) / midpoint;
+    const recent = trendSeries.slice(midpoint).reduce((sum, item) => sum + item.hours, 0) / (trendSeries.length - midpoint);
+    if (recent > first + 0.05) return 'روند فعالیت صعودی است';
+    if (recent < first - 0.05) return 'روند فعالیت نزولی است';
+    return 'روند فعالیت تقریباً ثابت است';
+  }, [trendSeries]);
 
   const sendWarning = async (uid: string) => {
     setSendingWarn(uid);
