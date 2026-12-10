@@ -589,30 +589,10 @@ export async function endActivitySession(params: {
     description: params.description || session.description,
     evidence: params.evidence || session.evidence || '',
     proof: params.proof,
+    sessionId: session.id,
+    sessionStartMinutes: session.startMinutes,
   });
-
-  try {
-    await updateDoc(doc(db, 'activity_sessions', session.id), {
-      status: 'COMPLETED',
-      endTime: params.endTime,
-      endMinutes,
-      durationMinutes: endMinutes - session.startMinutes,
-      endProofFileName: sanitizeText(params.proof.fileName, 180),
-      reportCode,
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
-      actorUserId: params.user.uid,
-      actorName: session.userName,
-      action: 'ACTIVITY_OFFLINE_RECORDED',
-      targetType: 'activity_sessions',
-      targetId: session.id,
-      details: `ثبت آفلاین شدن؛ مدت محاسبه‌شده ${endMinutes - session.startMinutes} دقیقه`,
-    });
-    return reportCode;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `activity_sessions/${session.id}`);
-  }
+  return reportCode;
 }
 
 export async function submitActivityReport(params: {
@@ -628,6 +608,8 @@ export async function submitActivityReport(params: {
     mimeType: string;
     imageDataUrl: string;
   };
+  sessionId?: string;
+  sessionStartMinutes?: number;
 }): Promise<string> {
   if (params.user.rankId === 'member') {
     throw new Error('حساب شما هنوز دارای رنک کادر نیست. ابتدا از بخش تیکت درخواست ثبت رنک بدهید.');
@@ -714,6 +696,23 @@ export async function submitActivityReport(params: {
       createdAt: now,
       updatedAt: now,
     });
+
+    if (params.sessionId) {
+      const sessionEndMinutes = timeStringToMinutes(params.endTime);
+      const sessionStartMinutes = params.sessionStartMinutes ?? startMinutes;
+      if (sessionEndMinutes <= sessionStartMinutes) {
+        throw new Error('ساعت پایان باید بعد از ساعت آنلاین شدن باشد.');
+      }
+      batch.update(doc(db, 'activity_sessions', params.sessionId), {
+        status: 'COMPLETED',
+        endTime: params.endTime,
+        endMinutes: sessionEndMinutes,
+        durationMinutes: sessionEndMinutes - sessionStartMinutes,
+        endProofFileName: cleanProofFileName,
+        reportCode,
+        updatedAt: now,
+      });
+    }
 
     batch.set(doc(db, 'activity_proofs', id), {
       reportId: id,
