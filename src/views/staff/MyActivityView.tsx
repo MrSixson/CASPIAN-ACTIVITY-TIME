@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../utils/appErrors';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, Camera, CheckCircle2, Clock, ImagePlus, LogIn, LogOut, Send, Ticket as TicketIcon, Trash2,
@@ -66,7 +67,7 @@ export const MyActivityView: React.FC<{
     } catch (err) {
       if (kind === 'online') setOnlineProof(null);
       else setOfflineProof(null);
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در پردازش تصویر مدرک TeamSpeak.');
+      setErrorMsg(toUserMessage(err, 'FILE-001'));
     } finally {
       setCompressing(null);
       event.target.value = '';
@@ -96,7 +97,7 @@ export const MyActivityView: React.FC<{
       setOnlineEvidence('');
       setOnlineProof(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'ثبت آنلاین شدن انجام نشد.');
+      setErrorMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setSubmitting(null);
     }
@@ -123,7 +124,7 @@ export const MyActivityView: React.FC<{
       setOfflineEvidence('');
       setOfflineProof(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'ثبت آفلاین شدن انجام نشد.');
+      setErrorMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setSubmitting(null);
     }
