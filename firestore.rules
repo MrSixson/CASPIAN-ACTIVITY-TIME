@@ -433,6 +433,15 @@ service cloud.firestore {
         data.timestamp is timestamp;
     }
 
+    function isValidSystemSecret(data) {
+      return data.keys().hasAll(['id', 'code', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'code', 'updatedBy', 'updatedAt']) &&
+        data.id == 'invitation' &&
+        data.code is string && data.code.size() <= 64 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidSystemSetting(data) {
       return data.keys().hasAll(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'updatedBy', 'updatedAt']) &&
         data.keys().hasOnly(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'defaultInvitationCode', 'autoReminderMinutes', 'updatedBy', 'updatedAt']) &&
@@ -893,6 +902,18 @@ service cloud.firestore {
         incoming().actorUserId == request.auth.uid &&
         incoming().timestamp == request.time;
       allow update, delete: if false;
+    }
+
+    // Private secrets are Founder-only and are never readable by ordinary staff.
+    match /system_secrets/{secretId} {
+      allow get: if isValidId(secretId) && secretId == 'invitation' && isFounder();
+      allow list: if false;
+      allow create, update: if isValidId(secretId) && secretId == 'invitation' &&
+        isFounder() && isValidSystemSecret(incoming()) &&
+        incoming().id == secretId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(secretId) && secretId == 'invitation' && isFounder();
     }
 
     match /system_settings/{settingId} {
