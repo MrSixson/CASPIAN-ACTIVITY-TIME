@@ -250,3 +250,6 @@ export const emailNotificationOnCreate = onDocumentCreated(
     });
   },
 );
+
+// Authenticated email API used by Firebase Hosting /api rewrites.
+export { emailApi } from './email.js';
