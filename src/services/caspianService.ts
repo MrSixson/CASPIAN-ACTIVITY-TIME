@@ -1279,6 +1279,15 @@ export async function deleteAnnouncement(actor: StaffUser, ann: Announcement): P
   }
 }
 
+export async function fetchInvitationCode(): Promise<string> {
+  try {
+    const snap = await getDoc(doc(db, 'system_secrets', 'invitation'));
+    return snap.exists() && typeof snap.data().code === 'string' ? snap.data().code : '';
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'system_secrets/invitation');
+  }
+}
+
 export async function updateSystemSettings(params: {
   actor: StaffUser;
   dailyRequiredMinutes: number;
