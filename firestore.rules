@@ -15,6 +15,9 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isSafeHttpUrl(value) {
+      return value is string && value.size() <= 512 && value.matches('^https?://.+$');
+    }
     function incoming() {
       return request.resource.data;
     }
@@ -236,6 +239,17 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    // Only approved users with a real profile may create tickets.
+    // Member accounts are restricted to rank-request tickets; ranked staff keep
+    // their existing ticket types. The submitted rank must match the profile.
+    function canCreateTicket(data) {
+      return isFounder() || (
+        isApprovedStaff() &&
+        data.userRankId == userDoc().rankId &&
+        (userDoc().rankId != 'member' || data.type == 'RANK_REQUEST')
+      );
+    }
+
     function isValidTicket(data) {
       return data.keys().hasAll(['id', 'ticketCode', 'userId', 'userName', 'userRankId', 'type', 'title', 'description', 'status', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['id', 'ticketCode', 'userId', 'userName', 'userRankId', 'type', 'title', 'requestedRankId', 'teamspeakUsername', 'discordUsername', 'inGameName', 'description', 'status', 'assignedToId', 'assignedToName', 'resolutionNote', 'createdAt', 'updatedAt']) &&
@@ -341,8 +355,8 @@ service cloud.firestore {
         data.timeTehran is string && data.timeTehran.size() == 5 && data.timeTehran.matches('^\\d{2}:\\d{2}$') &&
         data.durationMinutes is number && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
         data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 64 &&
-        (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300)) &&
-        data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
+        (!('meetingLink' in data) || (data.meetingLink is string && data.meetingLink.size() <= 300 && data.meetingLink.matches('^https?://.+$')))
+        && data.status in ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] &&
         data.participantIds is list && data.participantIds.size() <= 100 &&
         (data.participantIds.size() == 0 || data.participantIds[0] is string) &&
         isValidId(data.createdBy) &&
@@ -373,7 +387,7 @@ service cloud.firestore {
         data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
         data.fileSizeBytes is number && data.fileSizeBytes > 0 && data.fileSizeBytes <= 10485760 &&
         data.mimeType == 'application/pdf' &&
-        (!('storageUrl' in data) || (data.storageUrl is string && data.storageUrl.size() <= 1000)) &&
+        (!('storageUrl' in data) || isSafeHttpUrl(data.storageUrl)) &&
         (!('associatedMeetingId' in data) || (data.associatedMeetingId is string && data.associatedMeetingId.size() <= 128)) &&
         data.allowedRankIds is list && data.allowedRankIds.size() <= 20 &&
         (data.allowedRankIds.size() == 0 || data.allowedRankIds[0] is string) &&
@@ -404,7 +418,7 @@ service cloud.firestore {
         data.targetAudience in ['ALL_STAFF', 'MANAGEMENT', 'DEPARTMENT'] &&
         (!('targetDepartmentId' in data) || (data.targetDepartmentId is string && data.targetDepartmentId.size() <= 64)) &&
         (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 180)) &&
-        (!('attachmentUrl' in data) || (data.attachmentUrl is string && data.attachmentUrl.size() <= 512)) &&
+        (!('attachmentUrl' in data) || (data.attachmentUrl.size() <= 512 && isSafeHttpUrl(data.attachmentUrl))) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -422,15 +436,23 @@ service cloud.firestore {
         data.timestamp is timestamp;
     }
 
+    function isValidSystemSecret(data) {
+      return data.keys().hasAll(['id', 'code', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'code', 'updatedBy', 'updatedAt']) &&
+        data.id == 'invitation' &&
+        data.code is string && data.code.size() <= 64 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidSystemSetting(data) {
       return data.keys().hasAll(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'updatedBy', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'defaultInvitationCode', 'autoReminderMinutes', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'autoReminderMinutes', 'updatedBy', 'updatedAt']) &&
         isValidId(data.id) &&
         data.dailyRequiredMinutes is number && data.dailyRequiredMinutes >= 30 && data.dailyRequiredMinutes <= 720 &&
         data.weeklyRequiredMinutes is number && data.weeklyRequiredMinutes >= 60 && data.weeklyRequiredMinutes <= 5040 &&
         data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64 &&
         data.requireInvitationCode is bool &&
-        (!('defaultInvitationCode' in data) || (data.defaultInvitationCode is string && data.defaultInvitationCode.size() <= 64)) &&
         (!('autoReminderMinutes' in data) || (data.autoReminderMinutes is number && data.autoReminderMinutes >= 5 && data.autoReminderMinutes <= 240)) &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
@@ -468,7 +490,7 @@ service cloud.firestore {
             !isOwner(userId)
           )) ||
           (isOwner(userId) &&
-            incoming().status == 'APPROVED' &&
+            incoming().status == 'PENDING' &&
             incoming().rankId == 'member' &&
             incoming().totalApprovedMinutes == 0
           ) ||
@@ -531,7 +553,7 @@ service cloud.firestore {
 
     match /permissions/{permissionId} {
       allow get: if isValidId(permissionId) && isSignedIn() && (isApprovedStaff() || isFounder());
-      allow list: if isSignedIn() && (isApprovedStaff() || isFounder() || existing().id != '');
+      allow list: if isSignedIn() && (isApprovedStaff() || isFounder());
       allow create, update: if isValidId(permissionId) && isFounder() && isValidPermission(incoming()) && incoming().id == permissionId;
       allow delete: if isValidId(permissionId) && isFounder();
     }
@@ -548,7 +570,7 @@ service cloud.firestore {
 
     match /departments/{departmentId} {
       allow get: if isValidId(departmentId) && isSignedIn() && (isApprovedStaff() || isFounder());
-      allow list: if isSignedIn() && (isApprovedStaff() || isFounder() || existing().id != '');
+      allow list: if isSignedIn() && (isApprovedStaff() || isFounder());
       allow create: if isValidId(departmentId) && (isFounder() || hasPerm('staff_management')) &&
         isValidDepartment(incoming()) && incoming().id == departmentId &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time;
@@ -649,7 +671,7 @@ service cloud.firestore {
         hasPerm('ticket_management') ||
         isFounder()
       );
-      allow create: if isValidId(ticketId) && (isApprovedStaff() || isFounder()) &&
+      allow create: if isValidId(ticketId) && canCreateTicket(incoming()) &&
         isValidTicket(incoming()) &&
         incoming().id == ticketId &&
         incoming().userId == request.auth.uid &&
@@ -714,8 +736,15 @@ service cloud.firestore {
           hasPerm('meeting_management') ||
           hasPerm('announcement_management') ||
           (isApprovedStaff() && incoming().userId == request.auth.uid) ||
-          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET') ||
-          (incoming().type == 'NEW_ACCOUNT_REGISTRATION')
+          (
+            isApprovedStaff() &&
+            userDoc().rankId == 'member' &&
+            incoming().type == 'NEW_RANK_REQUEST_TICKET' &&
+            incoming().userId != request.auth.uid &&
+            exists(/databases/$(database)/documents/users/$(incoming().userId)) &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.status == 'APPROVED' &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.rankId in ['founder', 'owner', 'manager', 'supervisor']
+          )
         );
       allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
         incoming().id == existing().id &&
@@ -877,16 +906,34 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Private secrets are Founder-only and are never readable by ordinary staff.
+    match /system_secrets/{secretId} {
+      allow get: if isValidId(secretId) && secretId == 'invitation' && isFounder();
+      allow list: if false;
+      allow create, update: if isValidId(secretId) && secretId == 'invitation' &&
+        isFounder() && isValidSystemSecret(incoming()) &&
+        incoming().id == secretId &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(secretId) && secretId == 'invitation' && isFounder();
+    }
+
     match /system_settings/{settingId} {
-      allow get: if isValidId(settingId) && isSignedIn() && (
-        isFounder() || isApprovedStaff() || settingId == 'config'
-      );
+      // Operational settings are visible only to approved staff and Founder.
+      // Invitation secrets live separately in the Founder-only system_secrets collection.
+      allow get: if isValidId(settingId) && (isFounder() || isApprovedStaff());
       allow list: if isSignedIn() && (isFounder() || isApprovedStaff());
-      allow create, update: if isValidId(settingId) && (isFounder() || hasPerm('system_configuration')) &&
+      allow create: if isValidId(settingId) && isFounder() &&
         isValidSystemSetting(incoming()) &&
         incoming().id == settingId &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && (isFounder() || hasPerm('system_configuration')) &&
+        isValidSystemSetting(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isFounder() || incoming().requireInvitationCode == existing().requireInvitationCode);
       allow delete: if false;
     }
   }

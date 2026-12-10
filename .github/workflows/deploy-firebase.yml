@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - launch-preparation
 
 permissions:
   contents: read
@@ -18,15 +17,15 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout launch-preparation
+      - name: Checkout triggering commit
         uses: actions/checkout@v4
         with:
-          ref: launch-preparation
+          ref: ${{ github.sha }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24.12.0
 
       - name: Install frontend dependencies
         run: npm install
@@ -35,7 +34,20 @@ jobs:
         run: |
           npm run lint
           npm test
-          npm run build
+
+      - name: Verify App Check site key
+        env:
+          VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
+        run: |
+          if [ -z "$VITE_RECAPTCHA_ENTERPRISE_SITE_KEY" ]; then
+            echo "Missing GitHub Actions secret: VITE_RECAPTCHA_ENTERPRISE_SITE_KEY"
+            exit 1
+          fi
+
+      - name: Build web app with App Check
+        env:
+          VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
+        run: npm run build
 
       - name: Install Cloud Functions dependencies
         working-directory: functions
@@ -54,5 +66,5 @@ jobs:
       - name: Set up Firebase CLI
         run: npm install --global firebase-tools
 
-      - name: Deploy Hosting and Cloud Functions
-        run: firebase deploy --only hosting,functions --project pragmatic-ratio-909p9 --non-interactive
+      - name: Deploy Hosting, Cloud Functions, and Firestore rules
+        run: firebase deploy --only hosting,functions,firestore --project pragmatic-ratio-909p9 --non-interactive

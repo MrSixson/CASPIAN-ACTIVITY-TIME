@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -36,6 +37,20 @@ async function runBootstrap(founderUid: string): Promise<void> {
       getDoc(doc(db, 'chat_channels', 'management')),
     ]);
 
+    // One-time migration: remove the legacy invitation value from the shared
+    // settings document. Do not carry it forward because it was exposed to
+    // authenticated clients and may already be compromised. Founder can set a
+    // fresh secret in system_secrets/invitation after deployment.
+    if (settingsSnap.exists() && 'defaultInvitationCode' in settingsSnap.data()) {
+      const migrationBatch = writeBatch(db);
+      migrationBatch.update(settingsRef, {
+        defaultInvitationCode: deleteField(),
+        updatedBy: founderUid,
+        updatedAt: serverTimestamp(),
+      });
+      await migrationBatch.commit();
+    }
+
     const existingRoles = new Map<string, Record<string, unknown>>(
       rolesSnap.docs.map((d) => [d.id, d.data() as Record<string, unknown>]),
     );
@@ -65,7 +80,6 @@ async function runBootstrap(founderUid: string): Promise<void> {
         weeklyRequiredMinutes: 1260,
         timezone: 'Asia/Tehran',
         requireInvitationCode: false,
-        defaultInvitationCode: 'CASPIAN-2026',
         autoReminderMinutes: 30,
         updatedBy: founderUid,
         updatedAt: now,

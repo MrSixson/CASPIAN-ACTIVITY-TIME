@@ -1279,6 +1279,15 @@ export async function deleteAnnouncement(actor: StaffUser, ann: Announcement): P
   }
 }
 
+export async function fetchInvitationCode(): Promise<string> {
+  try {
+    const snap = await getDoc(doc(db, 'system_secrets', 'invitation'));
+    return snap.exists() && typeof snap.data().code === 'string' ? snap.data().code : '';
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'system_secrets/invitation');
+  }
+}
+
 export async function updateSystemSettings(params: {
   actor: StaffUser;
   dailyRequiredMinutes: number;
@@ -1294,11 +1303,18 @@ export async function updateSystemSettings(params: {
       weeklyRequiredMinutes: params.weeklyRequiredMinutes,
       timezone: 'Asia/Tehran',
       requireInvitationCode: params.requireInvitationCode,
-      defaultInvitationCode: sanitizeText(params.defaultInvitationCode, 64),
       autoReminderMinutes: params.autoReminderMinutes,
       updatedBy: params.actor.uid,
       updatedAt: serverTimestamp(),
     });
+    if (params.actor.rankId === 'founder') {
+      await setDoc(doc(db, 'system_secrets', 'invitation'), {
+        id: 'invitation',
+        code: sanitizeText(params.defaultInvitationCode, 64),
+        updatedBy: params.actor.uid,
+        updatedAt: serverTimestamp(),
+      });
+    }
     await writeAuditLog({
       actorUserId: params.actor.uid,
       actorName: `${params.actor.firstName} ${params.actor.lastName}`,

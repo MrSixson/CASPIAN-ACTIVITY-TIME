@@ -1,5 +1,35 @@
 export type DesktopPermissionState = 'granted' | 'denied' | 'default' | 'unsupported';
 
+const BASE_URL = import.meta.env.BASE_URL;
+let notificationAudioContext: AudioContext | null = null;
+
+function unlockNotificationAudio(): void {
+  if (typeof window === 'undefined' || notificationAudioContext) return;
+
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    notificationAudioContext = new AudioCtx();
+    void notificationAudioContext.resume().catch(() => {
+      // Audio remains disabled if the browser does not allow playback.
+    });
+  } catch {
+    notificationAudioContext = null;
+  }
+}
+
+// Create/resume audio only from a real user gesture to respect browser autoplay rules.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', unlockNotificationAudio, {
+    once: true,
+    passive: true,
+  });
+  window.addEventListener('keydown', unlockNotificationAudio, { once: true });
+}
+
 export function getDesktopNotificationPermission(): DesktopPermissionState {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return 'unsupported';
@@ -11,25 +41,29 @@ export async function registerNotificationWorker(): Promise<ServiceWorkerRegistr
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
   }
+
+  const workerUrl = `${BASE_URL}sw.js`;
+  const workerScope = BASE_URL;
+
   try {
-    const existing = await navigator.serviceWorker.getRegistration('/sw.js');
-    if (existing) return existing;
-    return await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const existing = await navigator.serviceWorker.getRegistration();
+    const expectedScriptUrl = new URL(workerUrl, window.location.href).href;
+    if (existing?.active?.scriptURL === expectedScriptUrl) {
+      return existing;
+    }
+    return await navigator.serviceWorker.register(workerUrl, { scope: workerScope });
   } catch {
     return null;
   }
 }
 
 export function playNotificationChime(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
+  const ctx = notificationAudioContext;
+  // Never construct AudioContext here: notifications may arrive without user interaction.
+  if (!ctx || ctx.state !== 'running') return;
 
+  try {
+    const now = ctx.currentTime;
     const osc1 = ctx.createOscillator();
     const gain1 = ctx.createGain();
     osc1.type = 'sine';
@@ -41,11 +75,8 @@ export function playNotificationChime(): void {
     gain1.connect(ctx.destination);
     osc1.start(now);
     osc1.stop(now + 0.36);
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 500);
   } catch {
-    // Browser autoplay policy may block chime before gesture
+    // Audio is optional; notification delivery must continue without it.
   }
 }
 
@@ -62,17 +93,18 @@ export async function showWindowsDesktopNotification(params: {
     return false;
   }
 
+  const iconUrl = `${BASE_URL}caspian-icon.svg`;
   const options: NotificationOptions = {
     body: params.body,
-    icon: '/caspian-icon.svg',
-    badge: '/caspian-icon.svg',
+    icon: iconUrl,
+    badge: iconUrl,
     tag: `caspian-${params.id}`,
     dir: 'rtl',
     lang: 'fa',
     requireInteraction: false,
   };
 
-  // Prefer ServiceWorker showNotification for native Windows 10/11 Action Center delivery
+  // Prefer ServiceWorker showNotification for native Windows 10/11 Action Center delivery.
   try {
     if ('serviceWorker' in navigator) {
       const reg = await registerNotificationWorker();
@@ -83,7 +115,7 @@ export async function showWindowsDesktopNotification(params: {
       }
     }
   } catch {
-    // Fallback cleanly to standard Notification constructor
+    // Fall back to the standard Notification constructor.
   }
 
   try {

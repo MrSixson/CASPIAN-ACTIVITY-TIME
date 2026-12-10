@@ -16,6 +16,7 @@ import {
   deleteMeeting,
   deleteOfficialDocument,
   fetchAuditLogs,
+  fetchInvitationCode,
   publishAnnouncement,
   saveMeeting,
   updateSystemSettings,
@@ -665,14 +666,37 @@ export const AuditLogsView: React.FC = () => {
 };
 
 export const SystemSettingsView: React.FC = () => {
-  const { staffProfile, systemSettings } = useAuth();
+  const { staffProfile, systemSettings, isFounder } = useAuth();
   const [dailyHours, setDailyHours] = useState((systemSettings?.dailyRequiredMinutes ?? 180) / 60);
   const [weeklyHours, setWeeklyHours] = useState((systemSettings?.weeklyRequiredMinutes ?? 1260) / 60);
   const [requireCode, setRequireCode] = useState(systemSettings?.requireInvitationCode ?? false);
-  const [defaultCode, setDefaultCode] = useState(systemSettings?.defaultInvitationCode ?? 'CASPIAN-2026');
+  const [defaultCode, setDefaultCode] = useState('');
   const [reminderMins, setReminderMins] = useState(systemSettings?.autoReminderMinutes ?? 30);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!systemSettings) return;
+    setDailyHours(systemSettings.dailyRequiredMinutes / 60);
+    setWeeklyHours(systemSettings.weeklyRequiredMinutes / 60);
+    setRequireCode(systemSettings.requireInvitationCode);
+    setReminderMins(systemSettings.autoReminderMinutes ?? 30);
+  }, [systemSettings]);
+
+  useEffect(() => {
+    if (!isFounder) return;
+    let active = true;
+    fetchInvitationCode()
+      .then((code) => {
+        if (active) setDefaultCode(code);
+      })
+      .catch(() => {
+        if (active) setDefaultCode('');
+      });
+    return () => {
+      active = false;
+    };
+  }, [isFounder]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -759,24 +783,34 @@ export const SystemSettingsView: React.FC = () => {
         </div>
 
         <div className="pt-2 border-t border-white/10 space-y-3">
-          <label className="flex items-center justify-between text-xs text-white cursor-pointer">
-            <span>الزام کد دعوت (Invitation Code) هنگام ثبت‌نام کادر جدید</span>
-            <input
-              type="checkbox"
-              checked={requireCode}
-              onChange={(e) => setRequireCode(e.target.checked)}
-            />
-          </label>
-          <div className="space-y-1">
-            <label className="text-xs text-[#9AA4B2]">کد دعوت فعال</label>
-            <input
-              type="text"
-              dir="ltr"
-              value={defaultCode}
-              onChange={(e) => setDefaultCode(e.target.value)}
-              className="w-full rounded-xl bg-[#070B12] border border-white/10 px-3.5 py-2 text-sm text-white font-mono-tabular"
-            />
-          </div>
+          {isFounder ? (
+            <>
+              <label className="flex items-center justify-between text-xs text-white cursor-pointer">
+                <span>الزام کد دعوت (Invitation Code) هنگام ثبت‌نام کادر جدید</span>
+                <input
+                  type="checkbox"
+                  checked={requireCode}
+                  onChange={(e) => setRequireCode(e.target.checked)}
+                />
+              </label>
+              <div className="space-y-1">
+                <label className="text-xs text-[#9AA4B2]">کد دعوت فعال (فقط بنیان‌گذار)</label>
+                <input
+                  type="password"
+                  dir="ltr"
+                  autoComplete="new-password"
+                  value={defaultCode}
+                  onChange={(e) => setDefaultCode(e.target.value)}
+                  className="w-full rounded-xl bg-[#070B12] border border-white/10 px-3.5 py-2 text-sm text-white font-mono-tabular"
+                />
+                <p className="text-[11px] text-[#9AA4B2]">این مقدار فقط از سند محرمانه سمت سرور خوانده می‌شود و در تنظیمات عمومی نمایش داده نمی‌شود.</p>
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-[#9AA4B2]">
+              وضعیت کد دعوت فقط توسط بنیان‌گذار قابل مشاهده و تغییر است.
+            </p>
+          )}
         </div>
 
         <button

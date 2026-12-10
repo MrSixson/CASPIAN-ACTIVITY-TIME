@@ -9,10 +9,15 @@ import path from 'node:path';
 describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
 
-  it('1. Blocks self-escalation on registration (forces APPROVED + member + 0 mins)', () => {
-    expect(rules).toContain("incoming().status == 'APPROVED'");
+  it('1. Prevents self-approval on registration (forces PENDING + member + 0 mins)', () => {
+    expect(rules).toContain("incoming().status == 'PENDING'");
     expect(rules).toContain("incoming().rankId == 'member'");
     expect(rules).toContain('incoming().totalApprovedMinutes == 0');
+  });
+
+  it('1b. Creates non-Founder profiles as pending while preserving Founder bootstrap', () => {
+    const authService = fs.readFileSync(path.resolve(process.cwd(), 'src/services/authService.ts'), 'utf8');
+    expect(authService).toContain("const initialStatus = isFounderEmail ? 'APPROVED' : 'PENDING';");
   });
 
   it('2. Blocks staff from tampering with their own rankId or totalApprovedMinutes', () => {
@@ -60,11 +65,53 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain('match /tickets/{ticketId}');
   });
 
-  it('11. Enforces isValidId() path hardening against ID poisoning', () => {
+  it('11. Restricts Member ticket creation to their own RANK_REQUEST ticket only', () => {
+    expect(rules).toContain('function canCreateTicket(data)');
+    expect(rules).toContain("userDoc().rankId != 'member' || data.type == 'RANK_REQUEST'");
+    expect(rules).toContain('incoming().userId == request.auth.uid');
+    expect(rules).toContain('data.userRankId == userDoc().rankId');
+  });
+
+  it('12. Restricts Member rank-request notifications to approved management recipients', () => {
+    expect(rules).toContain("incoming().type == 'NEW_RANK_REQUEST_TICKET'");
+    expect(rules).toContain("get(/databases/$(database)/documents/users/$(incoming().userId)).data.rankId in ['founder', 'owner', 'manager', 'supervisor']");
+    expect(rules).not.toContain("(incoming().type == 'NEW_ACCOUNT_REGISTRATION')");
+  });
+
+  it('13. Enforces isValidId() path hardening against ID poisoning', () => {
     expect(rules).toContain("id.matches('^[a-zA-Z0-9_\\\\-]+$')");
   });
 
-  it('12. Enforces strict server timestamp request.time on create/update', () => {
+  it('14. Keeps private system configuration unavailable to unapproved accounts', () => {
+    expect(rules).toContain('allow get: if isValidId(settingId) && (isFounder() || isApprovedStaff());');
+    expect(rules).not.toContain("settingId == 'config'");
+  });
+
+  it('15. Restricts invitation secrets to the Founder and denies collection listing', () => {
+    expect(rules).toContain('match /system_secrets/{secretId}');
+    expect(rules).toContain("allow get: if isValidId(secretId) && secretId == 'invitation' && isFounder();");
+    expect(rules).toContain('allow list: if false;');
+    expect(rules).not.toContain('defaultInvitationCode');
+  });
+
+  it('16. Prevents non-Founder accounts from changing the invitation-code enforcement flag', () => {
+    expect(rules).toContain('incoming().requireInvitationCode == existing().requireInvitationCode');
+  });
+
+  it('19. Rejects unsafe URL schemes in meeting, announcement and document links', () => {
+    expect(rules).toContain("function isSafeHttpUrl(value)");
+    expect(rules).toContain("data.meetingLink.matches('^https?://.+$')");
+    expect(rules).toContain("isSafeHttpUrl(data.attachmentUrl)");
+    expect(rules).toContain("isSafeHttpUrl(data.storageUrl)");
+  });
+
+  it('18. Hides departments and permission catalog from unapproved accounts', () => {
+    expect(rules).toContain("match /departments/{departmentId}");
+    expect(rules).toContain("match /permissions/{permissionId}");
+    expect(rules).not.toContain("existing().id != ''");
+  });
+
+  it('17. Enforces strict server timestamp request.time on create/update', () => {
     expect(rules).toContain('incoming().createdAt == request.time');
     expect(rules).toContain('incoming().updatedAt == request.time');
   });
