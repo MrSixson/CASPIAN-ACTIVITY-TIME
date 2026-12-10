@@ -471,7 +471,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
           (isFounder() && (
-            (isOwner(userId) && request.auth.token.email == 'aminjodaie314@gmail.com' && incoming().rankId == 'founder' && incoming().status == 'APPROVED') ||
+            (isOwner(userId) && request.auth.token.email == 'aminjodaie314@gmail.com' && incoming().rankId == 'supervisor' && incoming().status == 'APPROVED') ||
             !isOwner(userId)
           )) ||
           (isOwner(userId) &&
