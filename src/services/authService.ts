@@ -175,7 +175,7 @@ async function executeProvisionUserProfile(
     .slice(0, 36);
   const baseUsername = rawUsername.length >= 3 ? rawUsername : `staff_${firebaseUser.uid.slice(0, 6)}`;
 
-  const initialStatus = 'APPROVED';
+  const initialStatus = isFounderEmail ? 'APPROVED' : 'PENDING';
   const initialRank = isFounderEmail ? 'founder' : 'member';
 
   try {
