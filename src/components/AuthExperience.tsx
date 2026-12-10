@@ -19,6 +19,7 @@ import {
   requestPasswordReset,
 } from '../services/authService';
 import { CaspianLogo } from './CaspianLogo';
+import { toUserMessage } from '../utils/appErrors';
 
 type AuthView = 'landing' | 'login' | 'register' | 'recovery' | 'registered_success';
 
@@ -85,7 +86,7 @@ export const AuthExperience: React.FC = () => {
     try {
       await loginWithEmailOrUsername({ identifier, password, rememberMe });
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در ورود به حساب.');
+      setErrorMsg(toUserMessage(err, 'AUTH-001'));
     } finally {
       setLoading(false);
     }
@@ -97,7 +98,7 @@ export const AuthExperience: React.FC = () => {
     try {
       await loginWithGoogle(rememberMe);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'ورود با گوگل ناموفق بود.');
+      setErrorMsg(toUserMessage(err, 'AUTH-001'));
     } finally {
       setLoading(false);
     }
@@ -111,7 +112,7 @@ export const AuthExperience: React.FC = () => {
       await registerStaffAccount(regForm);
       switchView('registered_success', 1);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در ایجاد حساب کاربری.');
+      setErrorMsg(toUserMessage(err, 'SYS-001'));
     } finally {
       setLoading(false);
     }
@@ -125,7 +126,7 @@ export const AuthExperience: React.FC = () => {
       await requestPasswordReset(recoveryEmail);
       setRecoverySent(true);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در ارسال لینک بازیابی.');
+      setErrorMsg(toUserMessage(err, 'SYS-001'));
     } finally {
       setLoading(false);
     }
