@@ -65,7 +65,7 @@ async function runBootstrap(founderUid: string): Promise<void> {
         weeklyRequiredMinutes: 1260,
         timezone: 'Asia/Tehran',
         requireInvitationCode: false,
-        defaultInvitationCode: 'CASPIAN-2026',
+        defaultInvitationCode: '',
         autoReminderMinutes: 30,
         updatedBy: founderUid,
         updatedAt: now,
