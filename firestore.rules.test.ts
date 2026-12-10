@@ -86,9 +86,14 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain('match /system_secrets/{secretId}');
     expect(rules).toContain("allow get: if isValidId(secretId) && secretId == 'invitation' && isFounder();");
     expect(rules).toContain('allow list: if false;');
+    expect(rules).not.toContain('defaultInvitationCode');
   });
 
-  it('16. Enforces strict server timestamp request.time on create/update', () => {
+  it('16. Prevents non-Founder accounts from changing the invitation-code enforcement flag', () => {
+    expect(rules).toContain('incoming().requireInvitationCode == existing().requireInvitationCode');
+  });
+
+  it('17. Enforces strict server timestamp request.time on create/update', () => {
     expect(rules).toContain('incoming().createdAt == request.time');
     expect(rules).toContain('incoming().updatedAt == request.time');
   });
