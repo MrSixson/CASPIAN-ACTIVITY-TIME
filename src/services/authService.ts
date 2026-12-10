@@ -139,13 +139,10 @@ async function executeProvisionUserProfile(
         lastLoginAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
-      if (
-        isFounderEmail &&
-        (existingData.rankId !== 'founder' || existingData.status !== 'APPROVED')
-      ) {
-        updates.rankId = 'founder';
+      // Site Founder identity is separate from the staff rank. Never overwrite
+      // an existing organizational rank during login.
+      if (isFounderEmail && existingData.status !== 'APPROVED') {
         updates.status = 'APPROVED';
-        updates.departmentId = 'executive';
       }
       await updateDoc(userRef, updates);
     } catch {
@@ -176,7 +173,9 @@ async function executeProvisionUserProfile(
 
   // New non-founder accounts must wait for explicit management approval.
   const initialStatus = isFounderEmail ? 'APPROVED' : 'PENDING';
-  const initialRank = isFounderEmail ? 'founder' : 'member';
+  // The Site Founder owns the platform, but their staff rank is independent.
+  // Start the owner's organizational profile at Supervisor, not Caspian Founder.
+  const initialRank = isFounderEmail ? 'supervisor' : 'member';
 
   try {
     const now = serverTimestamp();
