@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../utils/appErrors';
 import React, { useEffect, useState } from 'react';
 import {
   CalendarPlus,
@@ -310,7 +311,7 @@ export const DocumentManagementView: React.FC<{ data: CaspianDataState }> = ({ d
       setDescription('');
       setFile(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در آپلود PDF.');
+      setErrorMsg(toUserMessage(err, 'FILE-001'));
     } finally {
       setUploading(false);
     }
