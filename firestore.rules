@@ -236,6 +236,17 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    // Only approved users with a real profile may create tickets.
+    // Member accounts are restricted to rank-request tickets; ranked staff keep
+    // their existing ticket types. The submitted rank must match the profile.
+    function canCreateTicket(data) {
+      return isFounder() || (
+        isApprovedStaff() &&
+        data.userRankId == userDoc().rankId &&
+        (userDoc().rankId != 'member' || data.type == 'RANK_REQUEST')
+      );
+    }
+
     function isValidTicket(data) {
       return data.keys().hasAll(['id', 'ticketCode', 'userId', 'userName', 'userRankId', 'type', 'title', 'description', 'status', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['id', 'ticketCode', 'userId', 'userName', 'userRankId', 'type', 'title', 'requestedRankId', 'teamspeakUsername', 'discordUsername', 'inGameName', 'description', 'status', 'assignedToId', 'assignedToName', 'resolutionNote', 'createdAt', 'updatedAt']) &&
@@ -649,7 +660,7 @@ service cloud.firestore {
         hasPerm('ticket_management') ||
         isFounder()
       );
-      allow create: if isValidId(ticketId) && (isApprovedStaff() || isFounder()) &&
+      allow create: if isValidId(ticketId) && canCreateTicket(incoming()) &&
         isValidTicket(incoming()) &&
         incoming().id == ticketId &&
         incoming().userId == request.auth.uid &&
@@ -714,8 +725,15 @@ service cloud.firestore {
           hasPerm('meeting_management') ||
           hasPerm('announcement_management') ||
           (isApprovedStaff() && incoming().userId == request.auth.uid) ||
-          (isApprovedStaff() && incoming().type == 'NEW_RANK_REQUEST_TICKET') ||
-          (incoming().type == 'NEW_ACCOUNT_REGISTRATION')
+          (
+            isApprovedStaff() &&
+            userDoc().rankId == 'member' &&
+            incoming().type == 'NEW_RANK_REQUEST_TICKET' &&
+            incoming().userId != request.auth.uid &&
+            exists(/databases/$(database)/documents/users/$(incoming().userId)) &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.status == 'APPROVED' &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.rankId in ['founder', 'owner', 'manager', 'supervisor']
+          )
         );
       allow update: if isValidId(notificationId) && isSignedIn() && isValidNotification(incoming()) &&
         incoming().id == existing().id &&
