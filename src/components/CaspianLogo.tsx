@@ -16,10 +16,11 @@ export const CaspianLogo: React.FC<CaspianLogoProps> = ({ size = 'md', className
   return (
     <div className={`relative shrink-0 ${SIZE_MAP[size]} ${className}`}>
       <img
-        src="/caspian-official-logo.jpg"
+        src={`${import.meta.env.BASE_URL}caspian-official-logo.jpg`}
         alt="Caspian RolePlay"
         draggable={false}
         className="block w-full h-full object-contain select-none"
+        decoding="async"
       />
     </div>
   );
