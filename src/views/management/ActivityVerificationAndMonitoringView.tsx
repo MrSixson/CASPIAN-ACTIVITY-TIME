@@ -155,7 +155,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-bold text-white">نمودار روند فعالیت هر عضو</h2>
-            <p className="text-[11px] text-[#9AA4B2] mt-1">مجموع ساعات تأییدشده در هر روز، بر اساس جلسات تکمیل‌شده</p>
+            <p className="text-[11px] text-[#9AA4B2] mt-1">مجموع ساعات ثبت‌شده در هر روز، به‌جز گزارش‌های ردشده</p>
           </div>
           <select
             value={selectedUser?.uid ?? ''}
@@ -466,7 +466,7 @@ export const ActivityMonitoringView: React.FC<{ data: CaspianDataState }> = ({ d
     data.reports
       .filter((report) =>
         report.userId === selectedUser.uid &&
-        (report.status === 'APPROVED' || report.status === 'VERIFIED_BY_FOUNDER')
+        report.status !== 'REJECTED'
       )
       .forEach((report) => {
         totals.set(report.dateGregorian, (totals.get(report.dateGregorian) ?? 0) + report.durationMinutes / 60);
