@@ -686,7 +686,7 @@ service cloud.firestore {
         incoming().id == verificationId &&
         incoming().actorId == request.auth.uid &&
         incoming().timestamp == request.time &&
-        exists(/databases/$(database)/documents/activity_reports/$(incoming().reportId)) && (
+        existsAfter(/databases/$(database)/documents/activity_reports/$(incoming().reportId)) && (
           incoming().action == 'SUBMITTED' ||
           (isFounder() && hasPerm('founder_verification'))
         );
