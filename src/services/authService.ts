@@ -2,6 +2,7 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  deleteUser,
   EmailAuthProvider,
   linkWithCredential,
   sendEmailVerification,
@@ -22,7 +23,8 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, functions, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
+import { httpsCallable } from 'firebase/functions';
 import { FOUNDER_EMAIL } from '../types/caspian';
 import { registerSchema, sanitizeText } from '../utils/validation';
 import { ensureSystemBootstrapped } from './bootstrapService';
@@ -394,23 +396,31 @@ export async function registerStaffAccount(rawInput: {
       throw new Error('این نام کاربری قبلاً در سامانه ثبت شده است. لطفاً نام دیگری انتخاب کنید.');
     }
 
-    // Check invitation code setting if configured
+    // Validate invitation codes on the trusted server. The client must never
+    // read system_settings/config because it contains private configuration.
+    const validateInvitationCode = httpsCallable<
+      { code: string },
+      { valid: boolean; required: boolean }
+    >(functions, 'validateInvitationCode');
+    let invitationResult: { valid: boolean; required: boolean };
     try {
-      const settingsSnap = await getDoc(doc(db, 'system_settings', 'config'));
-      if (settingsSnap.exists()) {
-        const cfg = settingsSnap.data();
-        if (
-          cfg.requireInvitationCode &&
-          cfg.defaultInvitationCode &&
-          input.invitationCode !== cfg.defaultInvitationCode
-        ) {
-          throw new Error('کد دعوت مدیریتی معتبر نیست.');
-        }
+      const result = await validateInvitationCode({ code: input.invitationCode || '' });
+      invitationResult = result.data;
+    } catch {
+      try {
+        await deleteUser(firebaseUser);
+      } catch {
+        await signOut(auth).catch(() => undefined);
       }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes('کد دعوت')) {
-        throw err;
+      throw new Error('اعتبارسنجی امن کد دعوت انجام نشد. لطفاً چند دقیقه دیگر دوباره تلاش کنید.');
+    }
+    if (!invitationResult.valid) {
+      try {
+        await deleteUser(firebaseUser);
+      } catch {
+        await signOut(auth).catch(() => undefined);
       }
+      throw new Error('کد دعوت مدیریتی معتبر نیست.');
     }
 
     await setDoc(usernameRef, {
