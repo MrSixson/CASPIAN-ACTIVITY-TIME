@@ -12,6 +12,7 @@ import {
 import type {
   ActivityProof,
   ActivityReport,
+  ActivitySession,
   ActivityStatus,
   ActivityVerificationRecord,
 } from '../../types/caspian';
@@ -32,6 +33,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
   const [comment, setComment] = useState('');
   const [trail, setTrail] = useState<ActivityVerificationRecord[]>([]);
   const [proof, setProof] = useState<ActivityProof | null>(null);
+  const [onlineSession, setOnlineSession] = useState<ActivitySession | null>(null);
   const [loadingModal, setLoadingModal] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -47,6 +49,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
     setSelectedReport(report);
     setComment('');
     setProof(null);
+    setOnlineSession(data.sessions.find((session) => session.reportCode === report.reportCode) ?? null);
     setTrail([]);
     setErrorMsg(null);
     setLoadingModal(true);
@@ -325,6 +328,22 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
                 </div>
               )}
             </div>
+
+            {onlineSession?.startProofDataUrl && (
+              <div className="p-4 rounded-xl bg-[#070B12] border border-white/10 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                  <Camera className="w-4 h-4" />
+                  <span>مدرک آنلاین شدن در TeamSpeak</span>
+                  <span className="text-[#9AA4B2] font-normal">({onlineSession.startProofFileName})</span>
+                </div>
+                <img
+                  src={onlineSession.startProofDataUrl}
+                  alt="مدرک آنلاین شدن TeamSpeak"
+                  className="w-full max-h-80 object-contain rounded-xl border border-white/10 bg-black/50"
+                />
+                <div className="text-[11px] text-[#9AA4B2]">زمان ثبت آنلاین شدن: {onlineSession.dateJalali} · {onlineSession.startTime}</div>
+              </div>
+            )}
 
             {selectedReport.userId === staffProfile?.uid && (
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
