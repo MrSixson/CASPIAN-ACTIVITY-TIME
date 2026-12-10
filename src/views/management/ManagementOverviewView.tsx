@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Award, CalendarClock, CheckCircle2, Clock, ShieldAlert, Users } from 'lucide-react';
+import { Activity, Award, CalendarClock, CheckCircle2, Clock, ShieldAlert, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { CaspianDataState } from '../../hooks/useCaspianData';
 import type { ActivityStatus } from '../../types/caspian';
