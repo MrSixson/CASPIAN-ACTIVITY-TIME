@@ -1,3 +1,4 @@
+import { toUserMessage } from '../../utils/appErrors';
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
@@ -121,7 +122,7 @@ export const MemberOnboardingView: React.FC<{
       setCreatedCode(ticketCode);
       setDescription('');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در ارسال تیکت درخواست رنک.');
+      setErrorMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setSubmitting(false);
     }
@@ -438,7 +439,7 @@ export const MyTicketsView: React.FC<{ data: CaspianDataState }> = ({ data }) =>
       setNewModalOpen(false);
       setForm((p) => ({ ...p, title: '', description: '' }));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در ایجاد تیکت.');
+      setErrorMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setSubmitting(false);
     }
@@ -792,7 +793,7 @@ export const TicketManagementView: React.FC<{ data: CaspianDataState }> = ({ dat
       const msgs = await fetchTicketMessages(selectedTicket.id);
       setMessages(msgs);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در ارسال پاسخ.');
+      setErrorMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setBusy(false);
     }
@@ -811,7 +812,7 @@ export const TicketManagementView: React.FC<{ data: CaspianDataState }> = ({ dat
       setSelectedTicket((prev) => (prev ? { ...prev, status: newStatus } : null));
       setSuccessMsg(`وضعیت تیکت به ${TICKET_STATUS_META[newStatus].label} تغییر یافت.`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در تغییر وضعیت تیکت.');
+      setErrorMsg(toUserMessage(err, 'DATA-002'));
     } finally {
       setBusy(false);
     }
@@ -845,7 +846,7 @@ export const TicketManagementView: React.FC<{ data: CaspianDataState }> = ({ dat
       const msgs = await fetchTicketMessages(selectedTicket.id);
       setMessages(msgs);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'خطا در اعطای رنک.');
+      setErrorMsg(toUserMessage(err, 'ACCESS-001'));
     } finally {
       setBusy(false);
     }
