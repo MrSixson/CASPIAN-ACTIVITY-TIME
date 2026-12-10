@@ -15,7 +15,7 @@ const db = DATABASE_ID === '(default)' ? getFirestore() : getFirestore(DATABASE_
  * browser. Requires an authenticated, not-yet-provisioned account and applies
  * a per-IP attempt limit.
  */
-export const validateInvitationCode = onCall(async (request) => {
+export const validateInvitationCode = onCall({ enforceAppCheck: true }, async (request) => {
   if (!request.auth?.uid) {
     throw new HttpsError('unauthenticated', 'Authentication is required.');
   }
