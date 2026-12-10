@@ -444,13 +444,12 @@ service cloud.firestore {
 
     function isValidSystemSetting(data) {
       return data.keys().hasAll(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'updatedBy', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'defaultInvitationCode', 'autoReminderMinutes', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'dailyRequiredMinutes', 'weeklyRequiredMinutes', 'timezone', 'requireInvitationCode', 'autoReminderMinutes', 'updatedBy', 'updatedAt']) &&
         isValidId(data.id) &&
         data.dailyRequiredMinutes is number && data.dailyRequiredMinutes >= 30 && data.dailyRequiredMinutes <= 720 &&
         data.weeklyRequiredMinutes is number && data.weeklyRequiredMinutes >= 60 && data.weeklyRequiredMinutes <= 5040 &&
         data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 64 &&
         data.requireInvitationCode is bool &&
-        (!('defaultInvitationCode' in data) || (data.defaultInvitationCode is string && data.defaultInvitationCode.size() <= 64)) &&
         (!('autoReminderMinutes' in data) || (data.autoReminderMinutes is number && data.autoReminderMinutes >= 5 && data.autoReminderMinutes <= 240)) &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
@@ -921,11 +920,17 @@ service cloud.firestore {
       // the invitation secret). Never expose it to merely authenticated users.
       allow get: if isValidId(settingId) && (isFounder() || isApprovedStaff());
       allow list: if isSignedIn() && (isFounder() || isApprovedStaff());
-      allow create, update: if isValidId(settingId) && (isFounder() || hasPerm('system_configuration')) &&
+      allow create: if isValidId(settingId) && isFounder() &&
         isValidSystemSetting(incoming()) &&
         incoming().id == settingId &&
         incoming().updatedBy == request.auth.uid &&
         incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && (isFounder() || hasPerm('system_configuration')) &&
+        isValidSystemSetting(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (isFounder() || incoming().requireInvitationCode == existing().requireInvitationCode);
       allow delete: if false;
     }
   }
