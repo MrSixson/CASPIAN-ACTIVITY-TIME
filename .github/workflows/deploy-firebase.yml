@@ -34,7 +34,20 @@ jobs:
         run: |
           npm run lint
           npm test
-          npm run build
+
+      - name: Verify App Check site key
+        env:
+          VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
+        run: |
+          if [ -z "$VITE_RECAPTCHA_ENTERPRISE_SITE_KEY" ]; then
+            echo "Missing GitHub Actions secret: VITE_RECAPTCHA_ENTERPRISE_SITE_KEY"
+            exit 1
+          fi
+
+      - name: Build web app with App Check
+        env:
+          VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
+        run: npm run build
 
       - name: Install Cloud Functions dependencies
         working-directory: functions
