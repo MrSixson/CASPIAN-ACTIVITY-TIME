@@ -11,7 +11,6 @@ const db = DATABASE_ID === '(default)' ? getFirestore() : getFirestore(DATABASE_
 const resendApiKey = defineSecret('RESEND_API_KEY');
 const smtpFrom = defineString('SMTP_FROM', { default: 'Caspian Activity Time <onboarding@resend.dev>' });
 const founderEmail = 'aminjodaie314@gmail.com';
-const managementRanks = new Set(['founder', 'owner', 'manager', 'supervisor']);
 async function consumeEmailRateLimit(uid: string, requested: number): Promise<boolean> {
   const now = Date.now();
   const windowMs = 10 * 60 * 1000;
@@ -68,12 +67,35 @@ export const emailApi = onRequest(
       if (caller.email_verified !== true) { res.status(403).json({ error: 'Verified email required' }); return; }
       const callerSnap = await db.doc('users/' + caller.uid).get();
       const callerData = callerSnap.data();
-      const isFounder = caller.email?.toLowerCase() === founderEmail && callerData?.rankId === 'founder';
-      if (!callerSnap.exists || (callerData?.status !== 'APPROVED' && !isFounder)) {
+      const isFounder = caller.email?.toLowerCase() === founderEmail &&
+        callerData?.rankId === 'founder' && callerData?.status === 'APPROVED';
+      if (!callerSnap.exists || callerData?.status !== 'APPROVED') {
         res.status(403).json({ error: 'Caller account is not approved' }); return;
       }
       const rankId = String(callerData?.rankId || 'member');
-      const isManagement = isFounder || managementRanks.has(rankId);
+      const [roleSnap, overrideSnap] = await Promise.all([
+        db.doc('roles/' + rankId).get(),
+        db.doc('user_permissions/' + caller.uid).get(),
+      ]);
+      const rolePermissions = new Set<string>(
+        Array.isArray(roleSnap.data()?.permissions) ? roleSnap.data()!.permissions as string[] : [],
+      );
+      const overrideData = overrideSnap.data();
+      const grantedPermissions = new Set<string>(
+        Array.isArray(overrideData?.grantedPermissions) ? overrideData.grantedPermissions : [],
+      );
+      const revokedPermissions = new Set<string>(
+        Array.isArray(overrideData?.revokedPermissions) ? overrideData.revokedPermissions : [],
+      );
+      const recipientManagementPermissions = [
+        'notification_management', 'account_management', 'staff_management',
+        'activity_management', 'ticket_management', 'meeting_management',
+        'announcement_management',
+      ];
+      const isManagement = isFounder || recipientManagementPermissions.some((permission) =>
+        !revokedPermissions.has(permission) &&
+        (rolePermissions.has(permission) || grantedPermissions.has(permission)),
+      );
 
       const apiKey = resendApiKey.value();
       if (isStatus) {
