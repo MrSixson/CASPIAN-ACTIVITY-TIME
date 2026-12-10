@@ -31,27 +31,18 @@ async function runBootstrap(founderUid: string): Promise<void> {
   let needsInitialBootstrap = false;
   try {
     const settingsRef = doc(db, 'system_settings', 'config');
-    const secretRef = doc(db, 'system_secrets', 'invitation');
-    const [settingsSnap, rolesSnap, mgmtChannelSnap, secretSnap] = await Promise.all([
+    const [settingsSnap, rolesSnap, mgmtChannelSnap] = await Promise.all([
       getDoc(settingsRef),
       getDocs(collection(db, 'roles')),
       getDoc(doc(db, 'chat_channels', 'management')),
-      getDoc(secretRef),
     ]);
 
-    // One-time migration: move any legacy invitation value out of the staff-
-    // readable settings document into the Founder-only secrets collection.
+    // One-time migration: remove the legacy invitation value from the shared
+    // settings document. Do not carry it forward because it was exposed to
+    // authenticated clients and may already be compromised. Founder can set a
+    // fresh secret in system_secrets/invitation after deployment.
     if (settingsSnap.exists() && 'defaultInvitationCode' in settingsSnap.data()) {
-      const legacyCode = settingsSnap.data().defaultInvitationCode;
       const migrationBatch = writeBatch(db);
-      if (!secretSnap.exists() && typeof legacyCode === 'string' && legacyCode.length > 0) {
-        migrationBatch.set(secretRef, {
-          id: 'invitation',
-          code: legacyCode.slice(0, 64),
-          updatedBy: founderUid,
-          updatedAt: serverTimestamp(),
-        });
-      }
       migrationBatch.update(settingsRef, {
         defaultInvitationCode: deleteField(),
         updatedBy: founderUid,
