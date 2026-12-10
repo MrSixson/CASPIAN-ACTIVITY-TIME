@@ -43,11 +43,11 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    // Site Founder is bound to the verified owner account. The Caspian Founder
+    // staff rank is handled through ordinary role permissions, not owner bypass.
     function isFounder() {
-      return isEmailVerified() && (
-        request.auth.token.email == 'aminjodaie314@gmail.com' ||
-        (userExists() && userDoc().rankId == 'founder' && userDoc().status == 'APPROVED')
-      );
+      return isEmailVerified() &&
+        request.auth.token.email == 'aminjodaie314@gmail.com';
     }
 
     function isApprovedStaff() {
