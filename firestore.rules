@@ -636,7 +636,7 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          (isFounder() && hasPerm('founder_verification') && (
+          (hasPerm('founder_verification') && (
             (existing().userId != request.auth.uid && (
               incoming().status == 'VERIFIED_BY_FOUNDER' ||
               incoming().status in ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED']
@@ -651,7 +651,7 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isValidId(reportId) && (isFounder() || (isOwner(existing().userId) && isStaffRanked() && existing().status == 'PENDING'));
+      allow delete: if isValidId(reportId) && (hasPerm('founder_verification') || (isOwner(existing().userId) && isStaffRanked() && existing().status == 'PENDING'));
     }
 
     match /activity_proofs/{reportId} {
