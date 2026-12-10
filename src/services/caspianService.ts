@@ -500,7 +500,7 @@ export async function startActivitySession(params: {
 }): Promise<string> {
   if (params.user.rankId === 'member') throw new Error('برای ثبت فعالیت باید رنک کادر داشته باشید.');
   const startMinutes = timeStringToMinutes(params.startTime);
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(params.dateGregorian) || startMinutes < 0 || startMinutes >= 1440) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(params.dateGregorian) || startMinutes < 0 || startMinutes >= 1440) {
     throw new Error('تاریخ یا ساعت آنلاین شدن معتبر نیست.');
   }
   if (!params.proof?.imageDataUrl || params.proof.imageDataUrl.length > 700000) {
