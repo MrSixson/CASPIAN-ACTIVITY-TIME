@@ -152,42 +152,6 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
         />
       ) : (
         <>
-        <div className="caspian-surface rounded-2xl p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-white">نمودار روند فعالیت هر عضو</h2>
-            <p className="text-[11px] text-[#9AA4B2] mt-1">مجموع ساعات ثبت‌شده در هر روز، به‌جز گزارش‌های ردشده</p>
-          </div>
-          <select
-            value={selectedUser?.uid ?? ''}
-            onChange={(event) => setSelectedUserId(event.target.value)}
-            className="rounded-xl bg-[#070B12] border border-white/10 px-3 py-2 text-xs text-white min-w-52"
-          >
-            {data.users.filter((user) => user.status === 'APPROVED' && user.rankId !== 'member').map((user) => (
-              <option key={user.uid} value={user.uid}>{user.firstName} {user.lastName}</option>
-            ))}
-          </select>
-        </div>
-        {selectedUser ? (
-          <>
-            <div className="text-xs text-[#F4C96B]">{selectedUser.firstName} {selectedUser.lastName} · {trendDirection}</div>
-            <div className="h-64" dir="ltr">
-              {trendSeries.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={trendSeries}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
-                    <XAxis dataKey="date" stroke="#9AA4B2" fontSize={11} />
-                    <YAxis stroke="#9AA4B2" fontSize={11} unit="h" />
-                    <Tooltip contentStyle={{ backgroundColor: '#0B1220', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12 }} />
-                    <Line type="monotone" dataKey="hours" name="ساعت فعالیت" stroke="#F4C96B" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              ) : <div className="h-full flex items-center justify-center text-xs text-[#9AA4B2]">هنوز گزارش تأییدشده‌ای برای این عضو وجود ندارد.</div>}
-            </div>
-          </>
-        ) : <div className="py-10 text-center text-xs text-[#9AA4B2]">عضو تأییدشده‌ای برای نمایش نمودار وجود ندارد.</div>}
-      </div>
-
       <div className="caspian-surface rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
@@ -513,6 +477,42 @@ export const ActivityMonitoringView: React.FC<{ data: CaspianDataState }> = ({ d
         <p className="text-xs text-[#9AA4B2] mt-1">
           حدنصاب روزانه: {formatMinutesToHoursText(dailyReq)} · حدنصاب هفتگی: {formatMinutesToHoursText(weeklyReq)} (منطقه زمانی Asia/Tehran)
         </p>
+      </div>
+
+        <div className="caspian-surface rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-white">نمودار روند فعالیت هر عضو</h2>
+            <p className="text-[11px] text-[#9AA4B2] mt-1">مجموع ساعات ثبت‌شده در هر روز، به‌جز گزارش‌های ردشده</p>
+          </div>
+          <select
+            value={selectedUser?.uid ?? ''}
+            onChange={(event) => setSelectedUserId(event.target.value)}
+            className="rounded-xl bg-[#070B12] border border-white/10 px-3 py-2 text-xs text-white min-w-52"
+          >
+            {data.users.filter((user) => user.status === 'APPROVED' && user.rankId !== 'member').map((user) => (
+              <option key={user.uid} value={user.uid}>{user.firstName} {user.lastName}</option>
+            ))}
+          </select>
+        </div>
+        {selectedUser ? (
+          <>
+            <div className="text-xs text-[#F4C96B]">{selectedUser.firstName} {selectedUser.lastName} · {trendDirection}</div>
+            <div className="h-64" dir="ltr">
+              {trendSeries.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trendSeries}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="date" stroke="#9AA4B2" fontSize={11} />
+                    <YAxis stroke="#9AA4B2" fontSize={11} unit="h" />
+                    <Tooltip contentStyle={{ backgroundColor: '#0B1220', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12 }} />
+                    <Line type="monotone" dataKey="hours" name="ساعت فعالیت" stroke="#F4C96B" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : <div className="h-full flex items-center justify-center text-xs text-[#9AA4B2]">هنوز گزارش تأییدشده‌ای برای این عضو وجود ندارد.</div>}
+            </div>
+          </>
+        ) : <div className="py-10 text-center text-xs text-[#9AA4B2]">عضو تأییدشده‌ای برای نمایش نمودار وجود ندارد.</div>}
       </div>
 
       <div className="caspian-surface rounded-2xl overflow-hidden">
