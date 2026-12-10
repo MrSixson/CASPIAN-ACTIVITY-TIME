@@ -1,9 +1,11 @@
 {
-  "firestore": {
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json",
-    "database": "ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130"
-  },
+  "firestore": [
+    {
+      "database": "ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ],
   "functions": [
     {
       "source": "functions",
