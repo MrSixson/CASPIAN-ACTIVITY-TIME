@@ -59,6 +59,7 @@ import {
   TicketManagementView,
 } from '../views/shared/TicketsView';
 import { ManagementOverviewView } from '../views/management/ManagementOverviewView';
+import { StaffProfilesView } from '../views/management/StaffProfilesView';
 import {
   AccountApprovalsView,
   StaffDirectoryView,
@@ -122,6 +123,12 @@ const MGMT_NAV: NavItem[] = [
     id: 'mgmt_directory',
     label: 'دایرکتوری کادر',
     icon: Users,
+    requiredPerms: ['staff_management', 'account_management'],
+  },
+  {
+    id: 'mgmt_profiles',
+    label: 'پروفایل اعضا',
+    icon: User,
     requiredPerms: ['staff_management', 'account_management'],
   },
   {
@@ -387,6 +394,8 @@ export const WorkspaceShell: React.FC = () => {
         return <TicketManagementView data={data} />;
       case 'mgmt_directory':
         return <StaffDirectoryView data={data} />;
+      case 'mgmt_profiles':
+        return <StaffProfilesView data={data} />;
       case 'mgmt_approvals':
         return <AccountApprovalsView data={data} />;
       case 'mgmt_verification':
