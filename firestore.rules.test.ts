@@ -60,11 +60,24 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain('match /tickets/{ticketId}');
   });
 
-  it('11. Enforces isValidId() path hardening against ID poisoning', () => {
+  it('11. Restricts Member ticket creation to their own RANK_REQUEST ticket only', () => {
+    expect(rules).toContain('function canCreateTicket(data)');
+    expect(rules).toContain("userDoc().rankId != 'member' || data.type == 'RANK_REQUEST'");
+    expect(rules).toContain('incoming().userId == request.auth.uid');
+    expect(rules).toContain('data.userRankId == userDoc().rankId');
+  });
+
+  it('12. Restricts Member rank-request notifications to approved management recipients', () => {
+    expect(rules).toContain("incoming().type == 'NEW_RANK_REQUEST_TICKET'");
+    expect(rules).toContain("get(/databases/$(database)/documents/users/$(incoming().userId)).data.rankId in ['founder', 'owner', 'manager', 'supervisor']");
+    expect(rules).not.toContain("(incoming().type == 'NEW_ACCOUNT_REGISTRATION')");
+  });
+
+  it('13. Enforces isValidId() path hardening against ID poisoning', () => {
     expect(rules).toContain("id.matches('^[a-zA-Z0-9_\\\\-]+$')");
   });
 
-  it('12. Enforces strict server timestamp request.time on create/update', () => {
+  it('14. Enforces strict server timestamp request.time on create/update', () => {
     expect(rules).toContain('incoming().createdAt == request.time');
     expect(rules).toContain('incoming().updatedAt == request.time');
   });
