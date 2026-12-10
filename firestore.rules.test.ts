@@ -98,6 +98,12 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain('incoming().requireInvitationCode == existing().requireInvitationCode');
   });
 
+  it('18. Hides departments and permission catalog from unapproved accounts', () => {
+    expect(rules).toContain("match /departments/{departmentId}");
+    expect(rules).toContain("match /permissions/{permissionId}");
+    expect(rules).not.toContain("existing().id != ''");
+  });
+
   it('17. Enforces strict server timestamp request.time on create/update', () => {
     expect(rules).toContain('incoming().createdAt == request.time');
     expect(rules).toContain('incoming().updatedAt == request.time');
