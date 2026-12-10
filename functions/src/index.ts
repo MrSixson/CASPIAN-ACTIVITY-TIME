@@ -8,7 +8,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 initializeApp();
 
 const DATABASE_ID = 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
-const db = DATABASE_ID === '(default)' ? getFirestore() : getFirestore(DATABASE_ID);
+const db = getFirestore(DATABASE_ID);
 
 /**
  * Validates an invitation code without exposing private system settings to the
