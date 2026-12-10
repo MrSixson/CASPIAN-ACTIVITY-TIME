@@ -1,12 +1,73 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
 
 initializeApp();
 
-const DATABASE_ID = process.env.FIRESTORE_DATABASE_ID || '(default)';
+const DATABASE_ID = 'ai-studio-c502fb56-d01e-4fff-a209-c5ce7e5cb130';
 const db = DATABASE_ID === '(default)' ? getFirestore() : getFirestore(DATABASE_ID);
+
+/**
+ * Validates an invitation code without exposing private system settings to the
+ * browser. Requires an authenticated, not-yet-provisioned account and applies
+ * a per-IP attempt limit.
+ */
+export const validateInvitationCode = onCall(async (request) => {
+  if (!request.auth?.uid) {
+    throw new HttpsError('unauthenticated', 'Authentication is required.');
+  }
+
+  const code = typeof request.data?.code === 'string' ? request.data.code : '';
+  if (code.length > 64) {
+    throw new HttpsError('invalid-argument', 'Invalid invitation code format.');
+  }
+
+  const profileSnap = await db.doc(`users/${request.auth.uid}`).get();
+  if (profileSnap.exists) {
+    throw new HttpsError('permission-denied', 'Invitation validation is only available during registration.');
+  }
+
+  const ip = request.rawRequest.ip || 'unknown';
+  const rateKey = createHash('sha256').update(ip).digest('hex');
+  const rateRef = db.doc(`_security_rate_limits/invitation_${rateKey}`);
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+
+  await db.runTransaction(async (tx) => {
+    const rateSnap = await tx.get(rateRef);
+    const startedAt = rateSnap.get('windowStartedAt')?.toMillis?.() ?? 0;
+    const attempts = Number(rateSnap.get('attempts') ?? 0);
+    if (startedAt && now - startedAt < windowMs) {
+      if (attempts >= 10) {
+        throw new HttpsError('resource-exhausted', 'Too many invitation attempts. Try again later.');
+      }
+      tx.update(rateRef, { attempts: attempts + 1, updatedAt: new Date(now) });
+    } else {
+      tx.set(rateRef, { attempts: 1, windowStartedAt: new Date(now), updatedAt: new Date(now) });
+    }
+  });
+
+  const settingsSnap = await db.doc('system_settings/config').get();
+  const settings = settingsSnap.data();
+  const required = settings?.requireInvitationCode === true;
+  if (!required) return { valid: true, required: false };
+
+  const expected = typeof settings?.defaultInvitationCode === 'string'
+    ? settings.defaultInvitationCode
+    : '';
+  if (!expected) {
+    throw new HttpsError('failed-precondition', 'Invitation validation is not configured.');
+  }
+
+  const supplied = Buffer.from(code, 'utf8');
+  const expectedBytes = Buffer.from(expected, 'utf8');
+  const valid = supplied.length === expectedBytes.length &&
+    (supplied.length === 0 || timingSafeEqual(supplied, expectedBytes));
+  return { valid, required: true };
+});
 
 function getTehranDateStr(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {
