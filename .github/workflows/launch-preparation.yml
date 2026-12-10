@@ -4,7 +4,7 @@ on:
   push:
     branches: [launch-preparation]
   pull_request:
-    branches: [main]
+    branches: [launch-preparation]
 
 jobs:
   frontend:

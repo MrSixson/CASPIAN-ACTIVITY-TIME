@@ -43,11 +43,11 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    // Site Founder is bound to the verified owner account. The Caspian Founder
+    // staff rank is handled through ordinary role permissions, not owner bypass.
     function isFounder() {
-      return isEmailVerified() && (
-        request.auth.token.email == 'aminjodaie314@gmail.com' ||
-        (userExists() && userDoc().rankId == 'founder' && userDoc().status == 'APPROVED')
-      );
+      return isEmailVerified() &&
+        request.auth.token.email == 'aminjodaie314@gmail.com';
     }
 
     function isApprovedStaff() {
@@ -471,7 +471,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
           (isFounder() && (
-            (isOwner(userId) && request.auth.token.email == 'aminjodaie314@gmail.com' && incoming().rankId == 'founder' && incoming().status == 'APPROVED') ||
+            (isOwner(userId) && request.auth.token.email == 'aminjodaie314@gmail.com' && incoming().rankId == 'supervisor' && incoming().status == 'APPROVED') ||
             !isOwner(userId)
           )) ||
           (isOwner(userId) &&
@@ -636,7 +636,7 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          (isFounder() && hasPerm('founder_verification') && (
+          (hasPerm('founder_verification') && (
             (existing().userId != request.auth.uid && (
               incoming().status == 'VERIFIED_BY_FOUNDER' ||
               incoming().status in ['PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED']
@@ -651,7 +651,7 @@ service cloud.firestore {
           )
         );
 
-      allow delete: if isValidId(reportId) && (isFounder() || (isOwner(existing().userId) && isStaffRanked() && existing().status == 'PENDING'));
+      allow delete: if isValidId(reportId) && (hasPerm('founder_verification') || (isOwner(existing().userId) && isStaffRanked() && existing().status == 'PENDING'));
     }
 
     match /activity_proofs/{reportId} {

@@ -153,10 +153,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return unsubRole;
   }, [authReady, firebaseUser?.uid, firebaseUser?.email, rankId, profileStatus]);
 
+  // Site Founder is an account-level platform owner identity. The
+  // organizational "founder" rank is a separate, assignable staff rank.
   const isFounder = Boolean(
     firebaseUser?.emailVerified &&
-      (firebaseUser.email?.toLowerCase() === FOUNDER_EMAIL.toLowerCase() ||
-        (staffProfile?.rankId === 'founder' && staffProfile?.status === 'APPROVED')),
+      firebaseUser.email?.toLowerCase() === FOUNDER_EMAIL.toLowerCase(),
   );
 
   const isApproved = Boolean(

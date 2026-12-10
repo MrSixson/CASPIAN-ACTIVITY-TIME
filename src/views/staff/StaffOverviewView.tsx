@@ -18,7 +18,7 @@ export const StaffOverviewView: React.FC<{
   data: CaspianDataState;
   onNavigate: (page: string) => void;
 }> = ({ data, onNavigate }) => {
-  const { staffProfile, currentRole, systemSettings } = useAuth();
+  const { staffProfile, currentRole, systemSettings, isFounder } = useAuth();
   const dailyReq = systemSettings?.dailyRequiredMinutes ?? 180;
   const weeklyReq = systemSettings?.weeklyRequiredMinutes ?? 1260;
 
@@ -95,11 +95,15 @@ export const StaffOverviewView: React.FC<{
           <h1 className="text-2xl font-bold text-white">
             سلام، {staffProfile?.firstName} {staffProfile?.lastName}
           </h1>
-          <p className="text-xs text-[#9AA4B2]">
-            رنک سازمانی: <span className="text-[#F4C96B] font-semibold">{currentRole?.nameFa || staffProfile?.rankId}</span>
-            <span className="mx-2">·</span>
-            کد پرسنلی: <span className="font-mono-tabular text-white">{staffProfile?.staffCode}</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#9AA4B2]">
+            {isFounder && (
+              <span className="text-[#F4C96B] font-semibold">Site Founder</span>
+            )}
+            {isFounder && <span aria-hidden="true">·</span>}
+            <span>رنک سازمانی: <span className="text-white font-semibold">{currentRole?.nameFa || staffProfile?.rankId}</span></span>
+            <span aria-hidden="true">·</span>
+            <span>کد پرسنلی: <span className="font-mono-tabular text-white">{staffProfile?.staffCode}</span></span>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
