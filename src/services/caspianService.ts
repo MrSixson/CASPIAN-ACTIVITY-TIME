@@ -598,7 +598,7 @@ export async function endActivitySession(params: {
       endMinutes,
       durationMinutes: endMinutes - session.startMinutes,
       endProofFileName: sanitizeText(params.proof.fileName, 180),
-      reportId: reportCode,
+      reportCode,
       updatedAt: serverTimestamp(),
     });
     await writeAuditLog({
