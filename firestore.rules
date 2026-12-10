@@ -550,7 +550,7 @@ service cloud.firestore {
 
     match /permissions/{permissionId} {
       allow get: if isValidId(permissionId) && isSignedIn() && (isApprovedStaff() || isFounder());
-      allow list: if isSignedIn() && (isApprovedStaff() || isFounder() || existing().id != '');
+      allow list: if isSignedIn() && (isApprovedStaff() || isFounder());
       allow create, update: if isValidId(permissionId) && isFounder() && isValidPermission(incoming()) && incoming().id == permissionId;
       allow delete: if isValidId(permissionId) && isFounder();
     }
@@ -567,7 +567,7 @@ service cloud.firestore {
 
     match /departments/{departmentId} {
       allow get: if isValidId(departmentId) && isSignedIn() && (isApprovedStaff() || isFounder());
-      allow list: if isSignedIn() && (isApprovedStaff() || isFounder() || existing().id != '');
+      allow list: if isSignedIn() && (isApprovedStaff() || isFounder());
       allow create: if isValidId(departmentId) && (isFounder() || hasPerm('staff_management')) &&
         isValidDepartment(incoming()) && incoming().id == departmentId &&
         incoming().createdAt == request.time && incoming().updatedAt == request.time;
