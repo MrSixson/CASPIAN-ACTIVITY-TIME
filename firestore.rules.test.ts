@@ -82,7 +82,13 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).not.toContain("settingId == 'config'");
   });
 
-  it('15. Enforces strict server timestamp request.time on create/update', () => {
+  it('15. Restricts invitation secrets to the Founder and denies collection listing', () => {
+    expect(rules).toContain('match /system_secrets/{secretId}');
+    expect(rules).toContain("allow get: if isValidId(secretId) && secretId == 'invitation' && isFounder();");
+    expect(rules).toContain('allow list: if false;');
+  });
+
+  it('16. Enforces strict server timestamp request.time on create/update', () => {
     expect(rules).toContain('incoming().createdAt == request.time');
     expect(rules).toContain('incoming().updatedAt == request.time');
   });
