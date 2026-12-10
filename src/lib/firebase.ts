@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { createAppError } from '../utils/appErrors';
+import { CaspianAppError, getAppError } from '../utils/appErrors';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
@@ -49,7 +49,7 @@ export function handleFirestoreError(
   const fallback = operationType === OperationType.GET || operationType === OperationType.LIST
     ? 'DATA-001'
     : 'DATA-002';
-  const safeError = createAppError(fallback);
+  const safeError = new CaspianAppError(getAppError(error, fallback));
   const errorCode =
     error && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
       ? error.code
