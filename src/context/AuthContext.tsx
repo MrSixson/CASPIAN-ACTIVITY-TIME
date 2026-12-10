@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { provisionUserProfileIfMissing, shouldAutoProvision } from '../services/authService';
+import { toUserMessage } from '../utils/appErrors';
 import {
   FOUNDER_EMAIL,
   PERMISSION_CATALOG,
@@ -56,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (user) {
         if (shouldAutoProvision()) {
           void provisionUserProfileIfMissing(user).catch((error) => {
-            setProfileError(error instanceof Error ? error.message : 'ساخت پروفایل کاربر ناموفق بود.');
+            setProfileError(toUserMessage(error, 'DATA-002'));
           });
         }
       } else {
@@ -87,8 +88,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       },
       (err) => {
-        setProfileError(err instanceof Error ? err.message : 'دریافت پروفایل از پایگاه داده ناموفق بود.');
-        console.error('Unable to load Caspian user profile:', err);
+        setProfileError(toUserMessage(err, 'DATA-001'));
+        console.error('[Caspian] Profile subscription failed.');
       },
     );
 
@@ -184,7 +185,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await provisionUserProfileIfMissing(firebaseUser);
     } catch (error) {
-      setProfileError(error instanceof Error ? error.message : 'بازیابی پروفایل ناموفق بود.');
+      setProfileError(toUserMessage(error, 'DATA-002'));
     }
   };
 
