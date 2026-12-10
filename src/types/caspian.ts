@@ -239,6 +239,31 @@ export interface ActivityReport {
   updatedAt: Timestamp;
 }
 
+export interface ActivitySession {
+  id: string;
+  userId: string;
+  userName: string;
+  departmentId?: string;
+  dateGregorian: string;
+  dateJalali: string;
+  startTime: string;
+  startMinutes: number;
+  category: string;
+  description: string;
+  evidence?: string;
+  startProofFileName: string;
+  startProofMimeType: string;
+  startProofDataUrl: string;
+  status: 'OPEN' | 'COMPLETED';
+  endTime?: string;
+  endMinutes?: number;
+  durationMinutes?: number;
+  endProofFileName?: string;
+  reportCode?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
 export interface ActivityProof {
   reportId: string;
   userId: string;

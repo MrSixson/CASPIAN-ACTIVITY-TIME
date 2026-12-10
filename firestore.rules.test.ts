@@ -56,6 +56,18 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect((immutableMatches || []).length).toBeGreaterThanOrEqual(3);
   });
 
+  it('supports the online/offline activity session lifecycle with owner-only completion', () => {
+    const sessionRules = rules.slice(
+      rules.indexOf('match /activity_sessions/{sessionId}'),
+      rules.indexOf('match /activity_reports/{reportId}'),
+    );
+    expect(sessionRules).toContain("incoming().status == 'OPEN'");
+    expect(sessionRules).toContain("incoming().status == 'COMPLETED'");
+    expect(sessionRules).toContain("incoming().durationMinutes == incoming().endMinutes - existing().startMinutes");
+    expect(sessionRules).toContain("incoming().startProofDataUrl");
+    expect(sessionRules).toContain("incoming().endProofFileName");
+  });
+
   it('10. Blocks unranked member and non-approved users from submitting activity reports & enforces TeamSpeak proof', () => {
     expect(rules).toContain('isStaffRanked()');
     expect(rules).toContain("userDoc().rankId != 'member'");

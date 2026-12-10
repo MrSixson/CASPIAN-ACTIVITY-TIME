@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Award, BellRing, Camera, CheckCircle2, Eye, Lock, ShieldCheck, XCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { CaspianDataState } from '../../hooks/useCaspianData';
@@ -11,6 +12,7 @@ import {
 import type {
   ActivityProof,
   ActivityReport,
+  ActivitySession,
   ActivityStatus,
   ActivityVerificationRecord,
 } from '../../types/caspian';
@@ -31,6 +33,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
   const [comment, setComment] = useState('');
   const [trail, setTrail] = useState<ActivityVerificationRecord[]>([]);
   const [proof, setProof] = useState<ActivityProof | null>(null);
+  const [onlineSession, setOnlineSession] = useState<ActivitySession | null>(null);
   const [loadingModal, setLoadingModal] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -46,6 +49,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
     setSelectedReport(report);
     setComment('');
     setProof(null);
+    setOnlineSession(data.sessions.find((session) => session.reportCode === report.reportCode) ?? null);
     setTrail([]);
     setErrorMsg(null);
     setLoadingModal(true);
@@ -147,7 +151,8 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
           description="فیلتر وضعیت را تغییر دهید یا منتظر ارسال گزارش‌های جدید کادر باشید."
         />
       ) : (
-        <div className="caspian-surface rounded-2xl overflow-hidden">
+        <>
+      <div className="caspian-surface rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead className="bg-white/[0.03] border-b border-white/10 text-[#9AA4B2]">
@@ -233,6 +238,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
             </table>
           </div>
         </div>
+        </>
       )}
 
       <CaspianModal
@@ -288,6 +294,22 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
                 </div>
               )}
             </div>
+
+            {onlineSession?.startProofDataUrl && (
+              <div className="p-4 rounded-xl bg-[#070B12] border border-white/10 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                  <Camera className="w-4 h-4" />
+                  <span>مدرک آنلاین شدن در TeamSpeak</span>
+                  <span className="text-[#9AA4B2] font-normal">({onlineSession.startProofFileName})</span>
+                </div>
+                <img
+                  src={onlineSession.startProofDataUrl}
+                  alt="مدرک آنلاین شدن TeamSpeak"
+                  className="w-full max-h-80 object-contain rounded-xl border border-white/10 bg-black/50"
+                />
+                <div className="text-[11px] text-[#9AA4B2]">زمان ثبت آنلاین شدن: {onlineSession.dateJalali} · {onlineSession.startTime}</div>
+              </div>
+            )}
 
             {selectedReport.userId === staffProfile?.uid && (
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
@@ -366,6 +388,7 @@ export const ActivityVerificationView: React.FC<{ data: CaspianDataState }> = ({
 export const ActivityMonitoringView: React.FC<{ data: CaspianDataState }> = ({ data }) => {
   const { systemSettings } = useAuth();
   const [sendingWarn, setSendingWarn] = useState<string | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState('');
   const dailyReq = systemSettings?.dailyRequiredMinutes ?? 180;
   const weeklyReq = systemSettings?.weeklyRequiredMinutes ?? 1260;
 
@@ -401,6 +424,34 @@ export const ActivityMonitoringView: React.FC<{ data: CaspianDataState }> = ({ d
       .sort((a, b) => a.weekly.percentage - b.weekly.percentage);
   }, [data.users, data.reports, today, weekRange, dailyReq, weeklyReq]);
 
+  const selectedUser = data.users.find((user) => user.uid === selectedUserId) ??
+    data.users.find((user) => user.status === 'APPROVED' && user.rankId !== 'member') ?? null;
+  const trendSeries = useMemo(() => {
+    if (!selectedUser) return [];
+    const totals = new Map<string, number>();
+    data.reports
+      .filter((report) =>
+        report.userId === selectedUser.uid &&
+        report.status !== 'REJECTED'
+      )
+      .forEach((report) => {
+        totals.set(report.dateGregorian, (totals.get(report.dateGregorian) ?? 0) + report.durationMinutes / 60);
+      });
+    return Array.from(totals.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14)
+      .map(([date, hours]) => ({ date: toJalaliDate(date).slice(5), hours: Number(hours.toFixed(2)) }));
+  }, [data.reports, selectedUser]);
+  const trendDirection = useMemo(() => {
+    if (trendSeries.length < 2) return 'داده کافی برای تشخیص روند وجود ندارد';
+    const midpoint = Math.floor(trendSeries.length / 2);
+    const first = trendSeries.slice(0, midpoint).reduce((sum, item) => sum + item.hours, 0) / midpoint;
+    const recent = trendSeries.slice(midpoint).reduce((sum, item) => sum + item.hours, 0) / (trendSeries.length - midpoint);
+    if (recent > first + 0.05) return 'روند فعالیت صعودی است';
+    if (recent < first - 0.05) return 'روند فعالیت نزولی است';
+    return 'روند فعالیت تقریباً ثابت است';
+  }, [trendSeries]);
+
   const sendWarning = async (uid: string) => {
     setSendingWarn(uid);
     try {
@@ -426,6 +477,42 @@ export const ActivityMonitoringView: React.FC<{ data: CaspianDataState }> = ({ d
         <p className="text-xs text-[#9AA4B2] mt-1">
           حدنصاب روزانه: {formatMinutesToHoursText(dailyReq)} · حدنصاب هفتگی: {formatMinutesToHoursText(weeklyReq)} (منطقه زمانی Asia/Tehran)
         </p>
+      </div>
+
+        <div className="caspian-surface rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-white">نمودار روند فعالیت هر عضو</h2>
+            <p className="text-[11px] text-[#9AA4B2] mt-1">مجموع ساعات ثبت‌شده در هر روز، به‌جز گزارش‌های ردشده</p>
+          </div>
+          <select
+            value={selectedUser?.uid ?? ''}
+            onChange={(event) => setSelectedUserId(event.target.value)}
+            className="rounded-xl bg-[#070B12] border border-white/10 px-3 py-2 text-xs text-white min-w-52"
+          >
+            {data.users.filter((user) => user.status === 'APPROVED' && user.rankId !== 'member').map((user) => (
+              <option key={user.uid} value={user.uid}>{user.firstName} {user.lastName}</option>
+            ))}
+          </select>
+        </div>
+        {selectedUser ? (
+          <>
+            <div className="text-xs text-[#F4C96B]">{selectedUser.firstName} {selectedUser.lastName} · {trendDirection}</div>
+            <div className="h-64" dir="ltr">
+              {trendSeries.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={trendSeries}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+                    <XAxis dataKey="date" stroke="#9AA4B2" fontSize={11} />
+                    <YAxis stroke="#9AA4B2" fontSize={11} unit="h" />
+                    <Tooltip contentStyle={{ backgroundColor: '#0B1220', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12 }} />
+                    <Line type="monotone" dataKey="hours" name="ساعت فعالیت" stroke="#F4C96B" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : <div className="h-full flex items-center justify-center text-xs text-[#9AA4B2]">هنوز گزارش تأییدشده‌ای برای این عضو وجود ندارد.</div>}
+            </div>
+          </>
+        ) : <div className="py-10 text-center text-xs text-[#9AA4B2]">عضو تأییدشده‌ای برای نمایش نمودار وجود ندارد.</div>}
       </div>
 
       <div className="caspian-surface rounded-2xl overflow-hidden">

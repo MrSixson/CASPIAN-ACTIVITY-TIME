@@ -1,0 +1,22 @@
+name: Activity session feature checks
+
+on:
+  push:
+    branches:
+      - feature/activity-session-tracking
+  pull_request:
+    branches:
+      - launch-preparation
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+      - run: npm install
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

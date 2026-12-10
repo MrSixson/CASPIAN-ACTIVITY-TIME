@@ -12,6 +12,7 @@ import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { runPersonalActivityMonitoring } from '../services/caspianService';
 import type {
   ActivityReport,
+  ActivitySession,
   Announcement,
   ChatChannel,
   Department,
@@ -28,6 +29,7 @@ export interface CaspianDataState {
   roles: Role[];
   departments: Department[];
   reports: ActivityReport[];
+  sessions: ActivitySession[];
   tickets: Ticket[];
   notifications: NotificationItem[];
   channels: ChatChannel[];
@@ -45,6 +47,7 @@ export function useCaspianData(): CaspianDataState {
   const [roles, setRoles] = useState<Role[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [reports, setReports] = useState<ActivityReport[]>([]);
+  const [sessions, setSessions] = useState<ActivitySession[]>([]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [channels, setChannels] = useState<ChatChannel[]>([]);
@@ -121,6 +124,22 @@ export function useCaspianData(): CaspianDataState {
         reportsQuery,
         (snap) => setReports(snap.docs.map((d) => d.data() as ActivityReport)),
         (err) => handleFirestoreError(err, OperationType.LIST, 'activity_reports'),
+      ),
+    );
+
+    const sessionsQuery = canViewAllReports
+      ? query(collection(db, 'activity_sessions'), orderBy('createdAt', 'desc'), limit(300))
+      : query(
+          collection(db, 'activity_sessions'),
+          where('userId', '==', uid),
+          orderBy('createdAt', 'desc'),
+          limit(100),
+        );
+    unsubs.push(
+      onSnapshot(
+        sessionsQuery,
+        (snap) => setSessions(snap.docs.map((d) => d.data() as ActivitySession)),
+        (err) => handleFirestoreError(err, OperationType.LIST, 'activity_sessions'),
       ),
     );
 
@@ -357,6 +376,7 @@ export function useCaspianData(): CaspianDataState {
     roles,
     departments,
     reports,
+    sessions,
     tickets,
     notifications,
     channels,

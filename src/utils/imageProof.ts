@@ -9,7 +9,7 @@ const MAX_INPUT_BYTES = 12 * 1024 * 1024;
 const MAX_DATA_URL_LENGTH = 450_000;
 
 export async function compressImageToDataUrl(file: File): Promise<CompressedImageProof> {
-  const normalizedType = file.type.toLowerCase();
+  const normalizedType = file.type.toLowerCase() === 'image/jpg' ? 'image/jpeg' : file.type.toLowerCase();
   const isAllowedByExt = /\.(png|jpe?g|webp)$/i.test(file.name);
   if (!ALLOWED_IMAGE_TYPES.includes(normalizedType) && !isAllowedByExt) {
     throw new Error('فقط فایل تصویری (PNG، JPG یا WEBP) از محیط TeamSpeak مجاز است.');
