@@ -167,7 +167,6 @@ export interface StaffUser {
 export interface UserPrivateInfo {
   uid: string;
   email: string;
-  invitationCode?: string;
   notifyActivityWarnings?: boolean;
   notifyMeetings?: boolean;
   notifyChat?: boolean;
