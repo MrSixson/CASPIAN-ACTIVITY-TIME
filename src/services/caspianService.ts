@@ -20,6 +20,7 @@ import type {
   AccountStatus,
   ActivityProof,
   ActivityReport,
+  ActivitySession,
   ActivityStatus,
   Announcement,
   AnnouncementAudience,
@@ -487,6 +488,132 @@ export async function deleteDepartment(actor: StaffUser, dept: Department): Prom
 // =============================================================================
 // Activity Tracking & Verification
 // =============================================================================
+
+export async function startActivitySession(params: {
+  user: StaffUser;
+  dateGregorian: string;
+  startTime: string;
+  category: string;
+  description: string;
+  evidence?: string;
+  proof: { fileName: string; mimeType: string; imageDataUrl: string };
+}): Promise<string> {
+  if (params.user.rankId === 'member') throw new Error('برای ثبت فعالیت باید رنک کادر داشته باشید.');
+  const startMinutes = timeStringToMinutes(params.startTime);
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(params.dateGregorian) || startMinutes < 0 || startMinutes >= 1440) {
+    throw new Error('تاریخ یا ساعت آنلاین شدن معتبر نیست.');
+  }
+  if (!params.proof?.imageDataUrl || params.proof.imageDataUrl.length > 700000) {
+    throw new Error('تصویر مدرک آنلاین شدن نامعتبر یا بیش از حد بزرگ است.');
+  }
+  if (sanitizeText(params.description, 1500).length < 5) throw new Error('توضیحات آنلاین شدن باید حداقل ۵ حرف باشد.');
+
+  const openQuery = query(
+    collection(db, 'activity_sessions'),
+    where('userId', '==', params.user.uid),
+    where('status', '==', 'OPEN'),
+    limit(2),
+  );
+  const openSnap = await getDocs(openQuery);
+  if (!openSnap.empty) throw new Error('برای شما یک جلسه آنلاین باز وجود دارد. ابتدا آفلاین شدن همان جلسه را ثبت کنید.');
+
+  const id = makeId('session');
+  const userName = sanitizeText(`${params.user.firstName} ${params.user.lastName}`, 100);
+  const now = serverTimestamp();
+  try {
+    await setDoc(doc(db, 'activity_sessions', id), {
+      id,
+      userId: params.user.uid,
+      userName,
+      departmentId: params.user.departmentId || 'support',
+      dateGregorian: params.dateGregorian,
+      dateJalali: toJalaliDate(params.dateGregorian),
+      startTime: params.startTime,
+      startMinutes,
+      category: sanitizeText(params.category, 64),
+      description: sanitizeText(params.description, 1500),
+      evidence: sanitizeText(params.evidence || '', 600),
+      startProofFileName: sanitizeText(params.proof.fileName, 180),
+      startProofMimeType: sanitizeText(params.proof.mimeType || 'image/jpeg', 64),
+      startProofDataUrl: params.proof.imageDataUrl,
+      status: 'OPEN',
+      createdAt: now,
+      updatedAt: now,
+    });
+    await writeAuditLog({
+      actorUserId: params.user.uid,
+      actorName: userName,
+      action: 'ACTIVITY_ONLINE_STARTED',
+      targetType: 'activity_sessions',
+      targetId: id,
+      details: `ثبت آنلاین شدن در ${params.dateGregorian} ساعت ${params.startTime}`,
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `activity_sessions/${id}`);
+  }
+}
+
+export async function endActivitySession(params: {
+  user: StaffUser;
+  dateGregorian: string;
+  endTime: string;
+  category: string;
+  description: string;
+  evidence?: string;
+  proof: { fileName: string; mimeType: string; imageDataUrl: string };
+}): Promise<string> {
+  if (params.user.rankId === 'member') throw new Error('برای ثبت فعالیت باید رنک کادر داشته باشید.');
+  const endMinutes = timeStringToMinutes(params.endTime);
+  if (endMinutes < 0 || endMinutes >= 1440) throw new Error('ساعت آفلاین شدن معتبر نیست.');
+
+  const openQuery = query(
+    collection(db, 'activity_sessions'),
+    where('userId', '==', params.user.uid),
+    where('status', '==', 'OPEN'),
+    limit(2),
+  );
+  const openSnap = await getDocs(openQuery);
+  if (openSnap.size !== 1) throw new Error('جلسه آنلاین بازی برای بستن پیدا نشد. ابتدا ثبت آنلاین شدن را انجام دهید.');
+  const session = openSnap.docs[0].data() as ActivitySession;
+  if (session.dateGregorian !== params.dateGregorian) throw new Error('تاریخ آفلاین باید با تاریخ ثبت آنلاین شدن یکسان باشد.');
+  if (endMinutes <= session.startMinutes) throw new Error('ساعت آفلاین شدن باید بعد از ساعت آنلاین شدن باشد.');
+  if (endMinutes - session.startMinutes < 5) throw new Error('حداقل مدت یک جلسه فعالیت ۵ دقیقه است.');
+
+  const reportCode = await submitActivityReport({
+    user: params.user,
+    dateGregorian: session.dateGregorian,
+    startTime: session.startTime,
+    endTime: params.endTime,
+    category: params.category || session.category,
+    description: params.description || session.description,
+    evidence: params.evidence || session.evidence || '',
+    proof: params.proof,
+  });
+
+  try {
+    await updateDoc(doc(db, 'activity_sessions', session.id), {
+      status: 'COMPLETED',
+      endTime: params.endTime,
+      endMinutes,
+      durationMinutes: endMinutes - session.startMinutes,
+      endProofFileName: sanitizeText(params.proof.fileName, 180),
+      reportId: reportCode,
+      updatedAt: serverTimestamp(),
+    });
+    await writeAuditLog({
+      actorUserId: params.user.uid,
+      actorName: session.userName,
+      action: 'ACTIVITY_OFFLINE_RECORDED',
+      targetType: 'activity_sessions',
+      targetId: session.id,
+      details: `ثبت آفلاین شدن؛ مدت محاسبه‌شده ${endMinutes - session.startMinutes} دقیقه`,
+    });
+    return reportCode;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `activity_sessions/${session.id}`);
+  }
+}
 
 export async function submitActivityReport(params: {
   user: StaffUser;
