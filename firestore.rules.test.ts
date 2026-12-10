@@ -77,7 +77,12 @@ describe('Dirty Dozen Firestore Rules Invariant Audit', () => {
     expect(rules).toContain("id.matches('^[a-zA-Z0-9_\\\\-]+$')");
   });
 
-  it('14. Enforces strict server timestamp request.time on create/update', () => {
+  it('14. Keeps private system configuration unavailable to unapproved accounts', () => {
+    expect(rules).toContain('allow get: if isValidId(settingId) && (isFounder() || isApprovedStaff());');
+    expect(rules).not.toContain("settingId == 'config'");
+  });
+
+  it('15. Enforces strict server timestamp request.time on create/update', () => {
     expect(rules).toContain('incoming().createdAt == request.time');
     expect(rules).toContain('incoming().updatedAt == request.time');
   });
