@@ -88,7 +88,7 @@ export async function writeAuditLog(params: {
   }
 }
 
-const EMAIL_API_BASE_URL = (import.meta.env.VITE_EMAIL_API_BASE_URL || '').replace(/\\/+$/, '');
+const EMAIL_API_BASE_URL = (import.meta.env.VITE_EMAIL_API_BASE_URL || '').replace(/\/+$/, '');
 
 function emailApiUrl(endpoint: 'send-email' | 'email-status'): string {
   return EMAIL_API_BASE_URL
