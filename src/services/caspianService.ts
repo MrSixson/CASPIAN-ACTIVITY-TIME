@@ -88,6 +88,14 @@ export async function writeAuditLog(params: {
   }
 }
 
+const EMAIL_API_BASE_URL = (import.meta.env.VITE_EMAIL_API_BASE_URL || '').replace(/\\/+$/, '');
+
+function emailApiUrl(endpoint: 'send-email' | 'email-status'): string {
+  return EMAIL_API_BASE_URL
+    ? `${EMAIL_API_BASE_URL}/${endpoint}`
+    : `/api/notifications/${endpoint}`;
+}
+
 export async function dispatchNotificationEmails(params: {
   recipients: Array<{ uid: string; name?: string }>;
   title: string;
@@ -101,7 +109,7 @@ export async function dispatchNotificationEmails(params: {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { configured: false, sentCount: 0 };
 
-    const res = await fetch('/api/notifications/send-email', {
+    const res = await fetch(emailApiUrl('send-email'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -133,7 +141,7 @@ export async function fetchEmailNotificationStatus(): Promise<{
   try {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return { configured: false, provider: 'none' };
-    const res = await fetch('/api/notifications/email-status', {
+    const res = await fetch(emailApiUrl('email-status'), {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) return { configured: false, provider: 'none' };
