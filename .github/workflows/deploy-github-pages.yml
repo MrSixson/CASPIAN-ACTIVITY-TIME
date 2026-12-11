@@ -41,6 +41,7 @@ jobs:
         run: npm run build
         env:
           GITHUB_PAGES: 'true'
+          VITE_EMAIL_API_BASE_URL: https://europe-west1-pragmatic-ratio-909p9.cloudfunctions.net/emailApi
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
